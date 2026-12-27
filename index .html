@@ -1,0 +1,2392 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>激流獨木舟 - 智慧平衡踏板復健訓練系統</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    body {
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background-color: #06283d;
+      color: #0f172a;
+    }
+    #gameCanvas2D {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 0;
+      display: block;
+    }
+    @keyframes pulseRing {
+      0% { transform: scale(0.97); opacity: 0.9; }
+      50% { transform: scale(1.02); opacity: 1; }
+      100% { transform: scale(0.97); opacity: 0.9; }
+    }
+    .animate-pulse-slow {
+      animation: pulseRing 1.8s infinite ease-in-out;
+    }
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 12px 28px -8px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      color: #f8fafc;
+    }
+    .pedal-active-glow {
+      background: rgba(6, 78, 59, 0.88) !important;
+      border-color: #10b981 !important;
+      box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.35), 0 10px 22px -6px rgba(16, 185, 129, 0.42);
+    }
+    .pedal-target-glow {
+      background: rgba(120, 53, 15, 0.86) !important;
+      border-color: #f59e0b !important;
+      box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.4), 0 10px 22px -6px rgba(245, 158, 11, 0.45);
+    }
+  </style>
+</head>
+<body class="w-screen h-screen overflow-hidden relative bg-slate-950">
+
+  <!-- 2D 主畫布 -->
+  <canvas id="gameCanvas2D"></canvas>
+
+  <!-- Main HUD Overlay -->
+  <div class="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-2.5 sm:p-4">
+
+    <!-- TOP BAR -->
+    <div class="grid grid-cols-3 items-start gap-2 sm:gap-3 w-full max-w-7xl mx-auto">
+
+      <!-- Top-Left -->
+      <div class="glass-panel rounded-xl p-2.5 sm:px-3.5 sm:py-2.5 pointer-events-auto flex flex-col gap-1 max-w-xs">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-cyan-400 to-teal-500 flex items-center justify-center text-slate-950 shadow shrink-0">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z" />
+              </svg>
+            </div>
+            <div>
+              <h1 class="text-sm sm:text-lg font-black tracking-tight text-white leading-none">激流獨木舟</h1>
+              <p class="text-[10px] sm:text-[11px] font-semibold text-cyan-300 mt-0.5">峽谷抗流平衡復健訓練</p>
+            </div>
+          </div>
+
+          <button id="btnPause" onclick="togglePause()" class="hidden px-2 py-1 rounded-lg text-[11px] font-black bg-amber-500/20 text-amber-300 hover:bg-amber-500/35 border border-amber-400/50 transition items-center gap-1 shrink-0 cursor-pointer" title="暫停 / 繼續 (P 或 Esc)">
+            <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
+              <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 012 0v4a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd" />
+            </svg>
+            <span id="pauseBtnLabel">暫停</span>
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1 pt-1 border-t border-white/10">
+          <span id="hudModeBadge" class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-white/10 text-slate-200">
+            尚未選擇模式
+          </span>
+          <button id="btnQuickSerial" onclick="connectSerial()" class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-500/25 text-indigo-200 hover:bg-indigo-500/40 border border-indigo-400/40 transition flex items-center gap-1 cursor-pointer">
+            <span id="serialDot" class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+            <span id="serialLabel">連接 EGO1</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Top-Center -->
+      <div class="flex justify-center">
+        <div class="glass-panel rounded-xl px-3 py-2 sm:px-5 sm:py-2 flex flex-col items-center min-w-[150px] sm:min-w-[230px]">
+          <div class="flex items-center justify-center gap-3 sm:gap-5 w-full">
+            <div class="flex flex-col items-center">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-slate-300">剩餘時間</span>
+              <div class="flex items-baseline gap-0.5">
+                <span id="mainTimerDisplay" class="text-xl sm:text-2xl font-black tabular-nums text-white tracking-tight">150</span>
+                <span class="text-[10px] font-bold text-slate-300">秒</span>
+              </div>
+            </div>
+
+            <div class="w-px h-7 bg-white/15"></div>
+
+            <div class="flex flex-col items-center">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-cyan-300">完成抗流</span>
+              <div class="flex items-baseline gap-0.5">
+                <span id="hudCompletedCount" class="text-xl sm:text-2xl font-black tabular-nums text-cyan-400 tracking-tight">0</span>
+                <span class="text-[10px] font-bold text-cyan-300">次</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="w-full h-1 bg-slate-800 rounded-full overflow-hidden mt-1">
+            <div id="mainTimerBar" class="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-300" style="width: 100%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Top-Right -->
+      <div class="flex justify-end">
+        <div class="glass-panel rounded-xl p-2.5 sm:px-3.5 sm:py-2.5 flex flex-col items-end">
+          <div class="flex items-center gap-1">
+            <span class="text-[10px] sm:text-xs font-bold text-slate-200">船體耐久</span>
+            <span class="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-400/20 text-amber-300 border border-amber-400/30">LED</span>
+          </div>
+          <div id="safetyLedContainer" class="flex items-center gap-1.5 sm:gap-2 mt-1">
+            <div id="led-0" class="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-emerald-500 border border-emerald-200 shadow-[0_0_10px_rgba(16,185,129,0.8)] flex items-center justify-center transition-all duration-300">
+              <svg class="w-3.5 h-3.5 text-white" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M3.172 5.172a4 4 0 015.656 0L10 6.343l1.172-1.171a4 4 0 115.656 5.656L10 17.657l-6.828-6.829a4 4 0 010-5.656z" clip-rule="evenodd"/></svg>
+            </div>
+            <div id="led-1" class="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-emerald-500 border border-emerald-200 shadow-[0_0_10px_rgba(16,185,129,0.8)] flex items-center justify-center transition-all duration-300">
+              <svg class="w-3.5 h-3.5 text-white" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M3.172 5.172a4 4 0 015.656 0L10 6.343l1.172-1.171a4 4 0 115.656 5.656L10 17.657l-6.828-6.829a4 4 0 010-5.656z" clip-rule="evenodd"/></svg>
+            </div>
+            <div id="led-2" class="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-emerald-500 border border-emerald-200 shadow-[0_0_10px_rgba(16,185,129,0.8)] flex items-center justify-center transition-all duration-300">
+              <svg class="w-3.5 h-3.5 text-white" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M3.172 5.172a4 4 0 015.656 0L10 6.343l1.172-1.171a4 4 0 115.656 5.656L10 17.657l-6.828-6.829a4 4 0 010-5.656z" clip-rule="evenodd"/></svg>
+            </div>
+          </div>
+          <span id="safetyText" class="text-[10px] font-bold text-emerald-400 mt-0.5">剩餘 3 條血</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- CENTER FLOATING VORTEX DIRECTION PROMPTS & FINISH BANNER -->
+    <div class="relative w-full max-w-5xl mx-auto flex-1 flex items-center justify-between px-2 sm:px-6 my-1">
+      <div id="leftTiltBanner" class="opacity-0 scale-90 transition-all duration-200 pointer-events-none flex flex-col items-center bg-rose-600/92 backdrop-blur-md text-white px-3 py-2 sm:px-4 sm:py-2.5 rounded-2xl shadow-xl border border-rose-300/80">
+        <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-rose-950/60 text-rose-100">
+          🌀 左側漩渦把船吸向左邊
+        </span>
+        <div class="flex items-center gap-1.5 mt-0.5">
+          <span class="text-sm sm:text-base font-black">單踩右腳 [D] 往右撐槳脫離</span>
+          <svg class="w-5 h-5 animate-bounce" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3" />
+          </svg>
+        </div>
+      </div>
+
+      <div id="finishCrossingBanner" class="opacity-0 scale-90 transition-all duration-200 pointer-events-none mx-auto flex flex-col items-center bg-amber-500/95 backdrop-blur-md text-slate-950 px-6 py-3 rounded-2xl shadow-2xl border-2 border-amber-200">
+        <span class="text-[11px] font-black tracking-widest uppercase bg-slate-950 text-amber-300 px-2.5 py-0.5 rounded-full">
+          FINISH LINE
+        </span>
+        <div class="text-2xl sm:text-3xl font-black tracking-tight mt-1">結束</div>
+      </div>
+
+      <div id="rightTiltBanner" class="opacity-0 scale-90 transition-all duration-200 pointer-events-none flex flex-col items-center bg-amber-500/92 backdrop-blur-md text-white px-3 py-2 sm:px-4 sm:py-2.5 rounded-2xl shadow-xl border border-amber-200/80">
+        <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-950/50 text-amber-100">
+          🌀 右側漩渦把船吸向右邊
+        </span>
+        <div class="flex items-center gap-1.5 mt-0.5">
+          <svg class="w-5 h-5 animate-bounce" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+          </svg>
+          <span class="text-sm sm:text-base font-black">單踩左腳 [A] 往左撐槳脫離</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- COMPACT BOTTOM BAR -->
+    <div class="grid grid-cols-12 items-end gap-2 sm:gap-3 w-full max-w-6xl mx-auto">
+
+      <!-- Bottom-Left Pedal -->
+      <div class="col-span-3 sm:col-span-3 flex justify-start">
+        <button id="leftPedalCard" onmousedown="setVirtualPedal('L', true)" onmouseup="setVirtualPedal('L', false)" onmouseleave="setVirtualPedal('L', false)" ontouchstart="setVirtualPedal('L', true)" ontouchend="setVirtualPedal('L', false)"
+          class="glass-panel pointer-events-auto w-full rounded-xl p-2 sm:p-2.5 transition-all duration-200 border border-white/15 flex flex-col items-center text-center cursor-pointer active:scale-95">
+          <div class="flex items-center justify-between w-full gap-1">
+            <span class="text-[10px] sm:text-xs font-extrabold text-slate-300">左腳 (L)</span>
+            <span id="leftActionBadge" class="text-[9px] sm:text-[10px] font-black px-1.5 py-0.5 rounded-full bg-white/15 text-slate-200">待機</span>
+          </div>
+
+          <div id="leftFootIconWrap" class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white/10 text-slate-400 flex items-center justify-center my-1 transition-colors duration-200">
+            <svg class="w-5 h-5 sm:w-6 sm:h-6" viewBox="0 0 64 64" fill="currentColor">
+              <path d="M26 8c-5.5 0-9 5.2-9 13.5 0 6.5 2 11.5 2.5 16.5.4 4.2-1.5 8.5-.5 12.5 1 4 4.5 6.5 9.5 6.5s8.5-3 9-7.5c.4-3.8-1.2-7.5-1-12 .3-5.5 2.5-11 2.5-17.5C39 12.5 33 8 26 8z"/>
+              <circle cx="18" cy="11" r="2.3"/><circle cx="22.5" cy="7.5" r="2.6"/><circle cx="27.5" cy="6.5" r="2.8"/><circle cx="32.5" cy="7.5" r="2.5"/><circle cx="36.5" cy="10.5" r="2.1"/>
+            </svg>
+          </div>
+
+          <div id="leftPedalStatus" class="text-[10px] sm:text-xs font-black text-slate-300 leading-tight">未踩踏</div>
+          <div class="text-[9px] text-slate-400 hidden sm:block">[A] / [←]</div>
+        </button>
+      </div>
+
+      <!-- Bottom-Center State -->
+      <div class="col-span-6 sm:col-span-6 flex justify-center">
+        <div class="glass-panel pointer-events-auto w-full max-w-lg rounded-xl px-3 py-2 sm:px-4 sm:py-2.5 flex flex-col items-center text-center border border-white/20">
+          <div class="flex items-center gap-1.5">
+            <span id="stateIndicatorDot" class="w-2 h-2 rounded-full bg-cyan-400 animate-ping shrink-0"></span>
+            <span id="gameStateTitle" class="text-xs sm:text-base font-black text-white tracking-tight">等待啟動航行</span>
+          </div>
+
+          <p id="gameStateSubtitle" class="text-[10px] sm:text-xs font-medium text-slate-300 mt-0.5 line-clamp-1">
+            請選擇訓練模式並雙腳踩穩踏板
+          </p>
+
+          <div id="phaseTimerContainer" class="w-full max-w-sm mt-1.5 hidden">
+            <div class="flex justify-between items-center text-[10px] sm:text-xs font-extrabold mb-0.5">
+              <span id="phaseLabel" class="text-cyan-300">階段倒數</span>
+              <span id="phaseSeconds" class="text-xs sm:text-sm font-black tabular-nums text-white">3.0 秒</span>
+            </div>
+            <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden p-0.5">
+              <div id="phaseProgressBar" class="h-full rounded-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-75" style="width: 100%"></div>
+            </div>
+          </div>
+
+          <div class="mt-1 flex flex-wrap items-center justify-center gap-1.5 text-[10px] text-slate-300">
+            <button onclick="toggleStickyPedals()" id="btnStickyMode" class="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-slate-200 font-bold transition cursor-pointer">
+              點擊鎖定：關
+            </button>
+            <span class="hidden md:inline text-slate-400">· A左 / D右 / B雙 / P暫停</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom-Right Pedal -->
+      <div class="col-span-3 sm:col-span-3 flex justify-end">
+        <button id="rightPedalCard" onmousedown="setVirtualPedal('R', true)" onmouseup="setVirtualPedal('R', false)" onmouseleave="setVirtualPedal('R', false)" ontouchstart="setVirtualPedal('R', true)" ontouchend="setVirtualPedal('R', false)"
+          class="glass-panel pointer-events-auto w-full rounded-xl p-2 sm:p-2.5 transition-all duration-200 border border-white/15 flex flex-col items-center text-center cursor-pointer active:scale-95">
+          <div class="flex items-center justify-between w-full gap-1">
+            <span id="rightActionBadge" class="text-[9px] sm:text-[10px] font-black px-1.5 py-0.5 rounded-full bg-white/15 text-slate-200">待機</span>
+            <span class="text-[10px] sm:text-xs font-extrabold text-slate-300">右腳 (R)</span>
+          </div>
+
+          <div id="rightFootIconWrap" class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white/10 text-slate-400 flex items-center justify-center my-1 transition-colors duration-200">
+            <svg class="w-5 h-5 sm:w-6 sm:h-6 transform -scale-x-100" viewBox="0 0 64 64" fill="currentColor">
+              <path d="M26 8c-5.5 0-9 5.2-9 13.5 0 6.5 2 11.5 2.5 16.5.4 4.2-1.5 8.5-.5 12.5 1 4 4.5 6.5 9.5 6.5s8.5-3 9-7.5c.4-3.8-1.2-7.5-1-12 .3-5.5 2.5-11 2.5-17.5C39 12.5 33 8 26 8z"/>
+              <circle cx="18" cy="11" r="2.3"/><circle cx="22.5" cy="7.5" r="2.6"/><circle cx="27.5" cy="6.5" r="2.8"/><circle cx="32.5" cy="7.5" r="2.5"/><circle cx="36.5" cy="10.5" r="2.1"/>
+            </svg>
+          </div>
+
+          <div id="rightPedalStatus" class="text-[10px] sm:text-xs font-black text-slate-300 leading-tight">未踩踏</div>
+          <div class="text-[9px] text-slate-400 hidden sm:block">[D] / [→]</div>
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- MODAL 1: START SCREEN -->
+  <div id="startModal" class="fixed inset-0 z-30 bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl border border-slate-100 max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-4">
+        <div class="flex items-center gap-3">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-cyan-500 to-teal-600 flex items-center justify-center text-white shadow-lg">
+            <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+          </div>
+          <div>
+            <h2 class="text-2xl sm:text-3xl font-black text-slate-900">激流獨木舟：抗流平衡訓練</h2>
+            <p class="text-xs sm:text-sm font-semibold text-slate-500">結合 EGO1 光敏踏板與峽谷漩渦重心控制</p>
+          </div>
+        </div>
+        <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-cyan-50 text-cyan-700 border border-cyan-200">150 秒抵達河道終點</span>
+      </div>
+
+      <div class="mt-5 bg-slate-50 rounded-2xl p-4 border border-slate-200/80">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 class="text-sm font-black text-slate-800 flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+              硬體連線設定 (EGO1 FPGA / Web Serial)
+            </h3>
+            <p class="text-xs text-slate-500 mt-0.5">支援透過 USB-UART 讀取左右光敏電阻踏板訊號，並同步控制 3 顆 LED 與蜂鳴器。</p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <select id="baudRateSelect" class="px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700 focus:outline-none">
+              <option value="9600" selected>9600 bps</option>
+              <option value="115200">115200 bps</option>
+            </select>
+            <button onclick="connectSerial()" id="modalSerialBtn" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition cursor-pointer">
+              連接 EGO1 序列埠
+            </button>
+          </div>
+        </div>
+        <div id="serialLogBox" class="mt-2 text-[11px] font-medium text-slate-500 bg-white px-3 py-1.5 rounded-lg border border-slate-200/70">
+          目前狀態：未連接硬體（可直接使用鍵盤 A / D 鍵或點擊畫面踏板進行完整模擬測試）
+        </div>
+      </div>
+
+      <div class="mt-5">
+        <h3 class="text-sm font-black text-slate-800 mb-3">請選擇平衡訓練模式：</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <button onclick="selectMode('easy')" class="group text-left p-5 rounded-2xl border-2 border-slate-200 hover:border-emerald-500 bg-white hover:bg-emerald-50/40 transition-all shadow-sm hover:shadow-md cursor-pointer">
+            <div class="flex items-center justify-between">
+              <span class="px-3 py-1 rounded-full text-xs font-black bg-emerald-100 text-emerald-800">初階復健推薦</span>
+              <span class="text-emerald-600 font-black text-sm group-hover:translate-x-1 transition-transform">選擇 →</span>
+            </div>
+            <h4 class="text-xl font-black text-slate-900 mt-3">簡單模式</h4>
+            <p class="text-xs text-slate-500 mt-1">適合初期下肢肌力與單腳站立穩定度建立</p>
+            <div class="mt-4 pt-3 border-t border-slate-100 grid grid-cols-2 gap-2 text-xs">
+              <div class="bg-slate-50 p-2 rounded-xl">
+                <span class="text-slate-400 block">單腳抗流平衡</span>
+                <span class="text-base font-black text-emerald-700">5 秒</span>
+              </div>
+              <div class="bg-slate-50 p-2 rounded-xl">
+                <span class="text-slate-400 block">雙腳回正(含2s緩衝)</span>
+                <span class="text-base font-black text-slate-800">5 秒</span>
+              </div>
+            </div>
+          </button>
+
+          <button onclick="selectMode('standard')" class="group text-left p-5 rounded-2xl border-2 border-slate-200 hover:border-cyan-600 bg-white hover:bg-cyan-50/40 transition-all shadow-sm hover:shadow-md cursor-pointer">
+            <div class="flex items-center justify-between">
+              <span class="px-3 py-1 rounded-full text-xs font-black bg-cyan-100 text-cyan-800">進階核心穩定</span>
+              <span class="text-cyan-600 font-black text-sm group-hover:translate-x-1 transition-transform">選擇 →</span>
+            </div>
+            <h4 class="text-xl font-black text-slate-900 mt-3">標準模式</h4>
+            <p class="text-xs text-slate-500 mt-1">延長單腳重心維持時間，強化動態平衡反應</p>
+            <div class="mt-4 pt-3 border-t border-slate-100 grid grid-cols-2 gap-2 text-xs">
+              <div class="bg-slate-50 p-2 rounded-xl">
+                <span class="text-slate-400 block">單腳抗流平衡</span>
+                <span class="text-base font-black text-cyan-700">10 秒</span>
+              </div>
+              <div class="bg-slate-50 p-2 rounded-xl">
+                <span class="text-slate-400 block">雙腳回正(含2s緩衝)</span>
+                <span class="text-base font-black text-slate-800">4 秒</span>
+              </div>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      <div class="mt-5 p-3.5 rounded-2xl bg-cyan-50/80 border border-cyan-200/80 text-xs text-cyan-950 space-y-1">
+        <div class="font-black flex items-center gap-1.5">
+          <span>🛶 漩渦吸力、撞石扣血與終點規則：</span>
+        </div>
+        <p>• <b>啟動偵測</b>：選定模式後，雙腳同時踩上踏板維持 <b>3 秒</b> 即可出發沿峽谷河道前進。</p>
+        <p>• <b>同側漩渦吸力</b>：漩渦會出現在偏移同一側（<b>左側漩渦往左吸</b>、<b>右側漩渦往右吸</b>）；往左吸時單踩<b>右腳 [D]</b> 往右撐槳脫離，往右吸時單踩<b>左腳 [A]</b> 往左撐槳脫離。</p>
+        <p>• <b>撞石立刻扣血</b>：一旦船體偏移撞上岸邊／石頭，<b>立即扣除 1 條血</b>並播放撞擊翻覆動畫。</p>
+        <p>• <b>雙腳回正與終點</b>：回正階段前 <b>2 秒放腳緩衝</b>，之後雙腳須踩穩；撐過 <b>150 秒</b> 划過終點線顯示「結束」後進入結算畫面！</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: PAUSE OVERLAY -->
+  <div id="pauseModal" class="fixed inset-0 z-35 bg-slate-950/65 backdrop-blur-md hidden items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl border border-slate-100 text-center">
+      <div class="w-16 h-16 rounded-2xl bg-amber-100 text-amber-600 mx-auto flex items-center justify-center shadow-inner">
+        <svg class="w-9 h-9" fill="currentColor" viewBox="0 0 20 20">
+          <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 012 0v4a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd" />
+        </svg>
+      </div>
+
+      <h2 class="text-2xl sm:text-3xl font-black text-slate-900 mt-4">航行已暫停</h2>
+      <p class="text-xs sm:text-sm font-semibold text-slate-500 mt-1">計時器與漩渦物理判定已凍結，休息好後可隨時繼續</p>
+
+      <div class="mt-5 grid grid-cols-3 gap-2.5 text-center">
+        <div class="bg-slate-50 p-3 rounded-2xl border border-slate-200/70">
+          <span class="text-[11px] font-bold text-slate-400 block">剩餘時間</span>
+          <span id="pauseStatTime" class="text-lg font-black text-slate-900">150 秒</span>
+        </div>
+        <div class="bg-cyan-50/70 p-3 rounded-2xl border border-cyan-200/70">
+          <span class="text-[11px] font-bold text-cyan-700 block">完成抗流</span>
+          <span id="pauseStatChallenges" class="text-lg font-black text-cyan-700">0 次</span>
+        </div>
+        <div class="bg-rose-50/70 p-3 rounded-2xl border border-rose-200/70">
+          <span class="text-[11px] font-bold text-rose-700 block">剩餘血量</span>
+          <span id="pauseStatLives" class="text-lg font-black text-rose-700">3 條</span>
+        </div>
+      </div>
+
+      <div class="mt-6 flex flex-col gap-2.5">
+        <button onclick="resumeGame()" class="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-cyan-600 to-teal-600 hover:from-cyan-700 hover:to-teal-700 text-white font-black text-base shadow-lg transition cursor-pointer">
+          ▶ 繼續航行 (P / Esc)
+        </button>
+        <button onclick="restartCurrentMode()" class="w-full py-3 px-5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-sm transition cursor-pointer">
+          重新開始本模式
+        </button>
+        <button onclick="resetToMenu()" class="w-full py-2.5 px-5 rounded-2xl text-slate-500 hover:text-slate-800 font-bold text-xs transition cursor-pointer">
+          返回主選單選擇模式
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: GAME OVER -->
+  <div id="gameOverModal" class="fixed inset-0 z-40 bg-slate-950/70 backdrop-blur-md hidden items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-2xl w-full p-6 sm:p-7 shadow-2xl border border-slate-100 text-center max-h-[92vh] overflow-y-auto">
+      <div class="w-14 h-14 rounded-2xl bg-cyan-100 text-cyan-600 mx-auto flex items-center justify-center shadow-inner">
+        <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+      </div>
+
+      <h2 id="endTitle" class="text-2xl sm:text-3xl font-black text-slate-900 mt-3">成功衝過激流終點！</h2>
+      <p id="endReasonText" class="text-xs sm:text-sm font-semibold text-slate-500 mt-1">已完成 150 秒激流獨木舟抗流平衡挑戰</p>
+
+      <div class="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-left">
+        <div class="bg-slate-50 p-3 rounded-2xl border border-slate-200/70">
+          <span class="text-[11px] font-bold text-slate-400">遊戲模式</span>
+          <div id="statMode" class="text-base font-black text-slate-900 mt-0.5">簡單模式</div>
+        </div>
+        <div class="bg-slate-50 p-3 rounded-2xl border border-slate-200/70">
+          <span class="text-[11px] font-bold text-slate-400">存活 / 航行時間</span>
+          <div id="statTime" class="text-base font-black text-cyan-700 mt-0.5">150 秒</div>
+        </div>
+        <div class="bg-cyan-50/70 p-3 rounded-2xl border border-cyan-200/70">
+          <span class="text-[11px] font-bold text-cyan-700">成功抗流次數</span>
+          <div id="statChallenges" class="text-lg font-black text-cyan-800 mt-0.5">0 次</div>
+        </div>
+        <div class="bg-rose-50/70 p-3 rounded-2xl border border-rose-200/70">
+          <span class="text-[11px] font-bold text-rose-700">扣血 / 剩餘血量</span>
+          <div id="statSafetyUsed" class="text-base font-black text-rose-800 mt-0.5">扣 0 (剩 3)</div>
+        </div>
+      </div>
+
+      <!-- 新增：遊戲表現與量表整合 / 肌耐力評估（協助醫護判斷） -->
+      <div class="mt-4 text-left rounded-2xl border border-slate-200 bg-slate-50/90 p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-2.5">
+          <div>
+            <h3 class="text-sm font-black text-slate-900">遊戲表現與量表整合評估（醫護參考）</h3>
+            <p class="text-[11px] text-slate-500">結合動態平衡表現、扣血失誤與下肢肌耐力指標，輔助篩檢是否需進一步評估</p>
+          </div>
+          <span id="clinicalRiskBadge" class="px-3 py-1 rounded-full text-xs font-black bg-emerald-100 text-emerald-800 border border-emerald-200">
+            表現穩定
+          </span>
+        </div>
+
+        <!-- 肌耐力評估 -->
+        <div class="bg-white rounded-xl p-3 border border-slate-200/70">
+          <div class="flex items-center justify-between text-xs mb-1.5">
+            <span class="font-black text-slate-800">下肢肌耐力評估</span>
+            <span id="enduranceGradeText" class="font-black text-cyan-700">待評估</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
+            <div id="enduranceBar" class="h-full rounded-full bg-gradient-to-r from-cyan-500 to-emerald-500 transition-all duration-300" style="width: 0%"></div>
+          </div>
+          <div class="mt-2 grid grid-cols-3 gap-2 text-[11px] text-slate-600">
+            <div class="bg-slate-50 rounded-lg px-2 py-1.5">
+              <span class="text-slate-400 block">累積單腳抗流時間</span>
+              <span id="statSingleLegTime" class="font-black text-slate-800">0 秒</span>
+            </div>
+            <div class="bg-slate-50 rounded-lg px-2 py-1.5">
+              <span class="text-slate-400 block">左腳成功撐離</span>
+              <span id="statLeftSuccess" class="font-black text-slate-800">0 次</span>
+            </div>
+            <div class="bg-slate-50 rounded-lg px-2 py-1.5">
+              <span class="text-slate-400 block">右腳成功撐離</span>
+              <span id="statRightSuccess" class="font-black text-slate-800">0 次</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 量表整合判讀摘要 -->
+        <div class="bg-white rounded-xl p-3 border border-slate-200/70 text-xs space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="font-black text-slate-800">臨床量表對應與轉介建議</span>
+            <span id="statScaleRef" class="text-[11px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-full">BBS 第 14 項概念參考</span>
+          </div>
+          <p id="clinicalSummaryText" class="text-slate-600 leading-relaxed"></p>
+          <p class="text-[10px] text-slate-400 pt-1 border-t border-slate-100">
+            ※ 本評估僅為遊戲化輔助篩檢資訊，不可取代物理治療師或醫師之正式臨床量表診斷。
+          </p>
+        </div>
+      </div>
+
+      <div class="mt-5 flex flex-col sm:flex-row gap-3">
+        <button onclick="resetToMenu()" class="flex-1 py-3.5 px-5 rounded-2xl bg-gradient-to-r from-cyan-600 to-teal-600 hover:from-cyan-700 hover:to-teal-700 text-white font-black text-base shadow-lg transition cursor-pointer">
+          返回模式選擇 / 再玩一次
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Box -->
+  <div id="toastBox" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 transform -translate-y-2">
+    <div id="toastContent" class="px-4 py-2 rounded-full bg-slate-900/95 text-white border border-white/15 text-xs font-bold shadow-2xl backdrop-blur">
+      訊息提示
+    </div>
+  </div>
+
+  <script>
+    const MODES = {
+      easy: { id: 'easy', name: '簡單模式', challengeDuration: 5.0, recoveryDuration: 5.0 },
+      standard: { id: 'standard', name: '標準模式', challengeDuration: 10.0, recoveryDuration: 4.0 }
+    };
+
+    const RECOVERY_BUFFER_DURATION = 2.0;
+
+    const GAME_STATES = {
+      MENU: 'MENU',
+      READY_DETECT: 'READY_DETECT',
+      NORMAL_WALK: 'NORMAL_WALK',
+      TILT_WARNING: 'TILT_WARNING',
+      BALANCING: 'BALANCING',
+      RECOVERY: 'RECOVERY',
+      FALLING: 'FALLING',
+      SAFETY_RETURN: 'SAFETY_RETURN',
+      FINISH_CROSSING: 'FINISH_CROSSING',
+      GAME_OVER: 'GAME_OVER'
+    };
+
+    const state = {
+      current: GAME_STATES.MENU,
+      mode: null,
+      isPaused: false,
+
+      pedalL: false,
+      pedalR: false,
+      stickyMouseMode: false,
+
+      totalDuration: 150,
+      remainingTime: 150,
+      phaseTimer: 0,
+      phaseTarget: 3.0,
+      recoveryBufferEnded: false,
+
+      maxSafety: 3,
+      safetyRemaining: 3,
+      completedChallenges: 0,
+      safetyUsedCount: 0,
+      leftSuccessCount: 0,
+      rightSuccessCount: 0,
+      totalSingleLegTime: 0,
+
+      tiltDirection: null,
+      lastDirections: [],
+      centerLocked: false,
+
+      balancePos: 0,
+      balanceStartPos: 0,
+      balanceStartAngle: 0,
+      balanceVel: 0,
+      driftForce: 0,
+
+      vortexIntensity: 0,
+
+      currentTiltAngle: 0,
+      targetTiltAngle: 0,
+      boatXOffset: 0,
+      boatYOffset: 0,
+      fallSide: 0,
+      fallProgress: 0,
+      paddleCycle: 0,
+      scrollOffset: 0,
+      wakeTimer: 0,
+      paddleSplashTimer: 0,
+      shakeTimer: 0,
+      finishLineY: -120,
+      finishBannerShown: false
+    };
+
+    let lastTimestamp = 0;
+    let lastWholeSecond = 150;
+    let lastReadyWholeSecond = 3;
+    let particles2D = [];
+
+    const SoundFX = {
+      ctx: null,
+      ensureContext() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      },
+      playTone(freq, duration = 0.12, type = 'sine', volume = 0.14, delay = 0) {
+        try {
+          this.ensureContext();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime + delay;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.exponentialRampToValueAtTime(volume, now + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + duration + 0.02);
+        } catch (e) {}
+      },
+      vortexSplash() {
+        try {
+          this.ensureContext();
+          if (!this.ctx) return;
+          const duration = 0.7;
+          const sampleRate = this.ctx.sampleRate;
+          const bufferSize = Math.floor(sampleRate * duration);
+          const buffer = this.ctx.createBuffer(1, bufferSize, sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+
+          const noise = this.ctx.createBufferSource();
+          noise.buffer = buffer;
+
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.Q.value = 3.2;
+          const now = this.ctx.currentTime;
+          filter.frequency.setValueAtTime(240, now);
+          filter.frequency.exponentialRampToValueAtTime(680, now + 0.35);
+          filter.frequency.exponentialRampToValueAtTime(210, now + duration);
+
+          const gain = this.ctx.createGain();
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.exponentialRampToValueAtTime(0.15, now + 0.14);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+          noise.connect(filter);
+          filter.connect(gain);
+          gain.connect(this.ctx.destination);
+          noise.start(now);
+          noise.stop(now + duration);
+        } catch (e) {}
+      },
+      tick() { this.playTone(660, 0.08, 'sine', 0.1); },
+      start() {
+        this.playTone(523.25, 0.12, 'triangle', 0.16, 0);
+        this.playTone(659.25, 0.12, 'triangle', 0.16, 0.11);
+        this.playTone(783.99, 0.22, 'triangle', 0.18, 0.22);
+      },
+      tiltAlert() {
+        this.vortexSplash();
+        this.playTone(440, 0.12, 'sine', 0.12, 0);
+        this.playTone(554.37, 0.14, 'sine', 0.12, 0.1);
+      },
+      catchBalance() { this.playTone(587.33, 0.14, 'sine', 0.14, 0); },
+      success() {
+        this.playTone(659.25, 0.12, 'triangle', 0.16, 0);
+        this.playTone(880.0, 0.24, 'triangle', 0.18, 0.12);
+      },
+      fallDown() {
+        this.playTone(300, 0.16, 'sawtooth', 0.16, 0);
+        this.playTone(210, 0.22, 'sawtooth', 0.16, 0.14);
+        this.playTone(140, 0.34, 'sawtooth', 0.16, 0.30);
+      },
+      gameOver() {
+        this.playTone(523.25, 0.16, 'triangle', 0.18, 0);
+        this.playTone(659.25, 0.16, 'triangle', 0.18, 0.16);
+        this.playTone(783.99, 0.16, 'triangle', 0.18, 0.32);
+        this.playTone(1046.5, 0.38, 'triangle', 0.2, 0.48);
+      }
+    };
+
+    let serialPort = null, serialWriter = null, serialReader = null, isSerialConnected = false;
+
+    async function connectSerial() {
+      if (!('serial' in navigator)) {
+        showToast('此瀏覽器不支援 Web Serial API，請使用 Chrome 或 Edge 瀏覽器');
+        return;
+      }
+      try {
+        const baudRate = parseInt(document.getElementById('baudRateSelect').value, 10) || 9600;
+        serialPort = await navigator.serial.requestPort();
+        await serialPort.open({ 
+          baudRate,
+          dataBits: 8,
+          stopBits: 1,
+          parity: 'even' // 必須與 EGo1 的 uart_tx 同位元設定一致！
+         });
+
+        const textEncoder = new TextEncoderStream();
+        textEncoder.readable.pipeTo(serialPort.writable);
+        serialWriter = textEncoder.writable.getWriter();
+
+        isSerialConnected = true;
+        updateSerialUI(true, `${baudRate} bps`);
+        showToast('已成功連接 EGO1 開發板！');
+        sendToEGO1('R\n');
+        readSerialLoop();
+      } catch (err) {
+        if (err && err.name !== 'NotFoundError') {
+          showToast('EGO1 序列埠連線失敗：' + err.message);
+        }
+      }
+    }
+
+    async function readSerialLoop() {
+      if (!serialPort || !serialPort.readable) return;
+      const textDecoder = new TextDecoderStream();
+      serialPort.readable.pipeTo(textDecoder.writable);
+      serialReader = textDecoder.readable.getReader();
+
+      let buffer = '';
+      try {
+        while (true) {
+          const { value, done } = await serialReader.read();
+          if (done) break;
+          if (value) {
+            buffer += value;
+            const lines = buffer.split(/\r?\n/);
+            buffer = lines.pop() || '';
+            for (const line of lines) parseEGO1Packet(line.trim());
+          }
+        }
+      } catch (err) {
+        isSerialConnected = false;
+        updateSerialUI(false);
+        showToast('EGO1 硬體連線已中斷');
+      }
+    }
+
+    function parseEGO1Packet(raw) {
+      if (!raw) return;
+      const up = raw.toUpperCase();
+      let newL = state.pedalL, newR = state.pedalR;
+      if (up === 'B' || up === '1,1' || up === '11') { newL = true; newR = true; }
+      else if (up === 'L' || up === '1,0' || up === '10') { newL = true; newR = false; }
+      else if (up === 'R' || up === '0,1' || up === '01') { newL = false; newR = true; }
+      else if (up === 'N' || up === '0,0' || up === '00') { newL = false; newR = false; }
+      else return;
+
+      if (newL !== state.pedalL || newR !== state.pedalR) {
+        state.pedalL = newL;
+        state.pedalR = newR;
+        updatePedalVisuals();
+      }
+    }
+
+    async function sendToEGO1(cmd) {
+      if (!isSerialConnected || !serialWriter) return;
+      try { await serialWriter.write(cmd); } catch (e) {}
+    }
+    
+    // 新增：統一將當前血量與剩餘秒數格式化送給 EGo1（例如 "H3,T150\n"）
+    function syncStatusToEGO1() {
+      const hp = Math.max(0, Math.min(3, state.safetyRemaining));
+      const sec = Math.max(0, Math.min(999, Math.ceil(state.remainingTime)));
+      const secStr = String(sec).padStart(3, '0');
+      sendToEGO1(`H${hp},T${secStr}\n`);
+    }
+
+    function updateSerialUI(connected, info = '') {
+      const dot = document.getElementById('serialDot');
+      const label = document.getElementById('serialLabel');
+      const logBox = document.getElementById('serialLogBox');
+      const modalBtn = document.getElementById('modalSerialBtn');
+
+      if (connected) {
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse';
+        label.textContent = 'EGO1 已連線';
+        if (logBox) logBox.textContent = `目前狀態：已連接 EGO1 開發板 (${info})，正在即時接收左右光敏電阻踏板訊號`;
+        if (modalBtn) {
+          modalBtn.textContent = '已連接 EGO1';
+          modalBtn.className = 'px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold shadow-sm';
+        }
+      } else {
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-slate-400';
+        label.textContent = '連接 EGO1';
+        if (logBox) logBox.textContent = '目前狀態：未連接硬體（可直接使用鍵盤 A / D 鍵或點擊畫面踏板進行完整模擬測試）';
+      }
+    }
+
+    function setVirtualPedal(side, pressed) {
+      if (state.isPaused) return;
+      SoundFX.ensureContext();
+      if (state.stickyMouseMode) {
+        if (!pressed) return;
+        if (side === 'L') state.pedalL = !state.pedalL;
+        if (side === 'R') state.pedalR = !state.pedalR;
+      } else {
+        if (side === 'L') state.pedalL = pressed;
+        if (side === 'R') state.pedalR = pressed;
+      }
+      updatePedalVisuals();
+    }
+
+    function toggleStickyPedals() {
+      state.stickyMouseMode = !state.stickyMouseMode;
+      const btn = document.getElementById('btnStickyMode');
+      btn.textContent = `點擊鎖定：${state.stickyMouseMode ? '開' : '關'}`;
+      btn.className = state.stickyMouseMode
+        ? 'px-2 py-0.5 rounded bg-cyan-500 text-slate-950 font-bold transition cursor-pointer'
+        : 'px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-slate-200 font-bold transition cursor-pointer';
+      showToast(state.stickyMouseMode ? '已開啟點擊鎖定：點一下踏板即維持踩踏狀態' : '已關閉點擊鎖定：按住踏板代表踩下');
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (e.repeat) return;
+      const key = e.key.toLowerCase();
+      if (key === 'p' || e.key === 'Escape') {
+        if (state.current !== GAME_STATES.MENU && state.current !== GAME_STATES.GAME_OVER && state.current !== GAME_STATES.FINISH_CROSSING) togglePause();
+        return;
+      }
+      if (state.isPaused) return;
+      if (key === 'a' || e.key === 'ArrowLeft') { SoundFX.ensureContext(); state.pedalL = true; updatePedalVisuals(); }
+      else if (key === 'd' || e.key === 'ArrowRight') { SoundFX.ensureContext(); state.pedalR = true; updatePedalVisuals(); }
+      else if (key === 'b' || e.key === ' ') { SoundFX.ensureContext(); state.pedalL = true; state.pedalR = true; updatePedalVisuals(); }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      const key = e.key.toLowerCase();
+      if (key === 'a' || e.key === 'ArrowLeft') { state.pedalL = false; updatePedalVisuals(); }
+      else if (key === 'd' || e.key === 'ArrowRight') { state.pedalR = false; updatePedalVisuals(); }
+      else if (key === 'b' || e.key === ' ') { state.pedalL = false; state.pedalR = false; updatePedalVisuals(); }
+    });
+
+    function updatePedalVisuals() {
+      const leftCard = document.getElementById('leftPedalCard');
+      const rightCard = document.getElementById('rightPedalCard');
+      const leftWrap = document.getElementById('leftFootIconWrap');
+      const rightWrap = document.getElementById('rightFootIconWrap');
+      const leftStatus = document.getElementById('leftPedalStatus');
+      const rightStatus = document.getElementById('rightPedalStatus');
+      const leftBadge = document.getElementById('leftActionBadge');
+      const rightBadge = document.getElementById('rightActionBadge');
+
+      const needLeftPress = (state.current === GAME_STATES.TILT_WARNING || state.current === GAME_STATES.BALANCING) && state.tiltDirection === 'RIGHT';
+      const needRightPress = (state.current === GAME_STATES.TILT_WARNING || state.current === GAME_STATES.BALANCING) && state.tiltDirection === 'LEFT';
+      const needBothPress = (state.current === GAME_STATES.READY_DETECT || state.current === GAME_STATES.RECOVERY);
+
+      if (state.pedalL) {
+        leftCard.className = 'glass-panel pointer-events-auto w-full rounded-xl p-2 sm:p-2.5 transition-all duration-200 border pedal-active-glow flex flex-col items-center text-center cursor-pointer';
+        leftWrap.className = 'w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-emerald-500 text-white flex items-center justify-center my-1 shadow';
+        leftStatus.textContent = '已踩踏 (左槳撐離)';
+        leftStatus.className = 'text-[10px] sm:text-xs font-black text-emerald-300';
+      } else if (needLeftPress || needBothPress) {
+        leftCard.className = 'glass-panel pointer-events-auto w-full rounded-xl p-2 sm:p-2.5 transition-all duration-200 border pedal-target-glow flex flex-col items-center text-center cursor-pointer animate-pulse-slow';
+        leftWrap.className = 'w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-amber-500/30 text-amber-300 flex items-center justify-center my-1';
+        leftStatus.textContent = '未踩踏';
+        leftStatus.className = 'text-[10px] sm:text-xs font-black text-amber-300';
+      } else {
+        leftCard.className = 'glass-panel pointer-events-auto w-full rounded-xl p-2 sm:p-2.5 transition-all duration-200 border border-white/15 flex flex-col items-center text-center cursor-pointer';
+        leftWrap.className = 'w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white/10 text-slate-400 flex items-center justify-center my-1';
+        leftStatus.textContent = '未踩踏';
+        leftStatus.className = 'text-[10px] sm:text-xs font-black text-slate-300';
+      }
+
+      if (state.pedalR) {
+        rightCard.className = 'glass-panel pointer-events-auto w-full rounded-xl p-2 sm:p-2.5 transition-all duration-200 border pedal-active-glow flex flex-col items-center text-center cursor-pointer';
+        rightWrap.className = 'w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-emerald-500 text-white flex items-center justify-center my-1 shadow';
+        rightStatus.textContent = '已踩踏 (右槳撐離)';
+        rightStatus.className = 'text-[10px] sm:text-xs font-black text-emerald-300';
+      } else if (needRightPress || needBothPress) {
+        rightCard.className = 'glass-panel pointer-events-auto w-full rounded-xl p-2 sm:p-2.5 transition-all duration-200 border pedal-target-glow flex flex-col items-center text-center cursor-pointer animate-pulse-slow';
+        rightWrap.className = 'w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-amber-500/30 text-amber-300 flex items-center justify-center my-1';
+        rightStatus.textContent = '未踩踏';
+        rightStatus.className = 'text-[10px] sm:text-xs font-black text-amber-300';
+      } else {
+        rightCard.className = 'glass-panel pointer-events-auto w-full rounded-xl p-2 sm:p-2.5 transition-all duration-200 border border-white/15 flex flex-col items-center text-center cursor-pointer';
+        rightWrap.className = 'w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white/10 text-slate-400 flex items-center justify-center my-1';
+        rightStatus.textContent = '未踩踏';
+        rightStatus.className = 'text-[10px] sm:text-xs font-black text-slate-300';
+      }
+
+      if (needBothPress) {
+        const isInRecoveryBuffer = (state.current === GAME_STATES.RECOVERY && !state.recoveryBufferEnded);
+        leftBadge.textContent = isInRecoveryBuffer ? '緩衝中' : '請踩下';
+        leftBadge.className = isInRecoveryBuffer
+          ? 'text-[9px] sm:text-[10px] font-black px-1.5 py-0.5 rounded-full bg-sky-500 text-white'
+          : 'text-[9px] sm:text-[10px] font-black px-1.5 py-0.5 rounded-full bg-cyan-500 text-slate-950';
+        rightBadge.textContent = isInRecoveryBuffer ? '緩衝中' : '請踩下';
+        rightBadge.className = isInRecoveryBuffer
+          ? 'text-[9px] sm:text-[10px] font-black px-1.5 py-0.5 rounded-full bg-sky-500 text-white'
+          : 'text-[9px] sm:text-[10px] font-black px-1.5 py-0.5 rounded-full bg-cyan-500 text-slate-950';
+      } else if (needLeftPress) {
+        leftBadge.textContent = '踩左槳';
+        leftBadge.className = 'text-[9px] sm:text-[10px] font-black px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950';
+        rightBadge.textContent = '抬起';
+        rightBadge.className = 'text-[9px] sm:text-[10px] font-black px-1.5 py-0.5 rounded-full bg-rose-500/30 text-rose-200';
+      } else if (needRightPress) {
+        leftBadge.textContent = '抬起';
+        leftBadge.className = 'text-[9px] sm:text-[10px] font-black px-1.5 py-0.5 rounded-full bg-rose-500/30 text-rose-200';
+        rightBadge.textContent = '踩右槳';
+        rightBadge.className = 'text-[9px] sm:text-[10px] font-black px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950';
+      } else {
+        leftBadge.textContent = state.pedalL ? '踩踏中' : '待機';
+        leftBadge.className = state.pedalL
+          ? 'text-[9px] sm:text-[10px] font-black px-1.5 py-0.5 rounded-full bg-emerald-500 text-slate-950'
+          : 'text-[9px] sm:text-[10px] font-black px-1.5 py-0.5 rounded-full bg-white/15 text-slate-200';
+        rightBadge.textContent = state.pedalR ? '踩踏中' : '待機';
+        rightBadge.className = state.pedalR
+          ? 'text-[9px] sm:text-[10px] font-black px-1.5 py-0.5 rounded-full bg-emerald-500 text-slate-950'
+          : 'text-[9px] sm:text-[10px] font-black px-1.5 py-0.5 rounded-full bg-white/15 text-slate-200';
+      }
+    }
+
+    function togglePause() {
+      if (state.current === GAME_STATES.MENU || state.current === GAME_STATES.GAME_OVER || state.current === GAME_STATES.FINISH_CROSSING) return;
+      if (state.isPaused) resumeGame();
+      else pauseGame();
+    }
+
+    function pauseGame() {
+      if (state.isPaused || state.current === GAME_STATES.MENU || state.current === GAME_STATES.GAME_OVER || state.current === GAME_STATES.FINISH_CROSSING) return;
+      state.isPaused = true;
+      document.getElementById('pauseStatTime').textContent = `${Math.ceil(state.remainingTime)} 秒`;
+      document.getElementById('pauseStatChallenges').textContent = `${state.completedChallenges} 次`;
+      document.getElementById('pauseStatLives').textContent = `${state.safetyRemaining} 條`;
+      const modal = document.getElementById('pauseModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      updatePauseButtonUI();
+    }
+
+    function resumeGame() {
+      if (!state.isPaused) return;
+      state.isPaused = false;
+      lastTimestamp = performance.now();
+      const modal = document.getElementById('pauseModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      updatePauseButtonUI();
+      updatePedalVisuals();
+      showToast('已繼續航行');
+    }
+
+    function restartCurrentMode() {
+      if (!state.mode) { resetToMenu(); return; }
+      const currentModeId = state.mode.id;
+      state.isPaused = false;
+      const modal = document.getElementById('pauseModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      selectMode(currentModeId);
+    }
+
+    function updatePauseButtonUI() {
+      const btn = document.getElementById('btnPause');
+      const label = document.getElementById('pauseBtnLabel');
+      const isPlaying = (state.current !== GAME_STATES.MENU && state.current !== GAME_STATES.GAME_OVER && state.current !== GAME_STATES.FINISH_CROSSING);
+      if (!isPlaying) { btn.classList.add('hidden'); btn.classList.remove('flex'); return; }
+      btn.classList.remove('hidden'); btn.classList.add('flex');
+      label.textContent = state.isPaused ? '繼續' : '暫停';
+    }
+
+    function selectMode(modeId) {
+      SoundFX.ensureContext();
+      state.mode = MODES[modeId];
+      state.isPaused = false;
+      state.remainingTime = state.totalDuration;
+      state.safetyRemaining = state.maxSafety;
+      state.completedChallenges = 0;
+      state.safetyUsedCount = 0;
+      state.leftSuccessCount = 0;
+      state.rightSuccessCount = 0;
+      state.totalSingleLegTime = 0;
+      state.tiltDirection = null;
+      state.lastDirections = [];
+      state.centerLocked = false;
+      state.recoveryBufferEnded = false;
+      state.balancePos = 0;
+      state.balanceStartPos = 0;
+      state.balanceStartAngle = 0;
+      state.balanceVel = 0;
+      state.driftForce = 0;
+      state.vortexIntensity = 0;
+      state.currentTiltAngle = 0;
+      state.targetTiltAngle = 0;
+      state.boatXOffset = 0;
+      state.boatYOffset = 0;
+      state.fallSide = 0;
+      state.fallProgress = 0;
+      state.finishLineY = -120;
+      state.finishBannerShown = false;
+      particles2D = [];
+      lastWholeSecond = state.totalDuration;
+      lastReadyWholeSecond = 3;
+
+      document.getElementById('hudModeBadge').textContent = `${state.mode.name} (${state.mode.challengeDuration}s / ${state.mode.recoveryDuration}s)`;
+      document.getElementById('hudModeBadge').className = 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-cyan-500/25 text-cyan-200 border border-cyan-400/30';
+
+      document.getElementById('startModal').classList.add('hidden');
+      document.getElementById('pauseModal').classList.add('hidden');
+      document.getElementById('pauseModal').classList.remove('flex');
+      document.getElementById('gameOverModal').classList.add('hidden');
+      document.getElementById('gameOverModal').classList.remove('flex');
+
+      updateSafetyLEDs();
+      updateMainTimerUI();
+      updateCompletedCountUI();
+      syncStatusToEGO1(); // 新增：重置板子為 3 顆血量 LED 亮、時間 0150、右側熄滅
+      enterState(GAME_STATES.READY_DETECT);
+    }
+
+    function enterState(newState) {
+      state.current = newState;
+      const titleEl = document.getElementById('gameStateTitle');
+      const subEl = document.getElementById('gameStateSubtitle');
+      const dotEl = document.getElementById('stateIndicatorDot');
+      const phaseContainer = document.getElementById('phaseTimerContainer');
+      const phaseLabel = document.getElementById('phaseLabel');
+
+      hideTiltBanners();
+      if (newState !== GAME_STATES.FINISH_CROSSING) {
+        hideFinishBanner();
+      }
+      updatePauseButtonUI();
+
+      switch (newState) {
+        case GAME_STATES.READY_DETECT:
+          state.phaseTimer = 0;
+          state.phaseTarget = 3.0;
+          titleEl.textContent = '啟動偵測：雙腳踩穩踏板 3 秒';
+          subEl.textContent = '確認站姿後出發划向河道終點勝利水門';
+          dotEl.className = 'w-2 h-2 rounded-full bg-indigo-400 animate-ping';
+          phaseContainer.classList.remove('hidden');
+          phaseLabel.textContent = '站穩倒數';
+          updatePhaseBar(3.0, 3.0);
+          break;
+
+        case GAME_STATES.NORMAL_WALK:
+          state.phaseTimer = 0;
+          state.phaseTarget = 1.6;
+          state.tiltDirection = null;
+          state.centerLocked = false;
+          state.driftForce = 0;
+          state.boatXOffset = 0;
+          state.boatYOffset = 0;
+          state.targetTiltAngle = 0;
+          titleEl.textContent = '激流順航・雙槳前進中';
+          subEl.textContent = '留意河道側方漩渦吸力';
+          dotEl.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-ping';
+          phaseContainer.classList.add('hidden');
+          break;
+
+        case GAME_STATES.TILT_WARNING:
+          chooseNextTiltDirection();
+          SoundFX.tiltAlert();
+          showTiltBanner(state.tiltDirection);
+          phaseContainer.classList.add('hidden');
+
+          if (state.tiltDirection === 'LEFT') {
+            state.driftForce = -0.36;
+            titleEl.textContent = '🌀 左側漩渦把船吸向左邊！單踩右腳撐離';
+            subEl.textContent = '漩渦在左側往左拉扯，請單踩右腳 [D] 往右划槳脫離';
+            dotEl.className = 'w-2 h-2 rounded-full bg-rose-400 animate-ping';
+          } else {
+            state.driftForce = 0.36;
+            titleEl.textContent = '🌀 右側漩渦把船吸向右邊！單踩左腳撐離';
+            subEl.textContent = '漩渦在右側往右拉扯，請單踩左腳 [A] 往左划槳脫離';
+            dotEl.className = 'w-2 h-2 rounded-full bg-amber-400 animate-ping';
+          }
+          break;
+
+        case GAME_STATES.BALANCING:
+          state.phaseTimer = 0;
+          state.phaseTarget = state.mode.challengeDuration;
+          state.centerLocked = false;
+          state.balanceStartPos = state.balancePos;
+          state.balanceStartAngle = state.currentTiltAngle;
+          SoundFX.catchBalance();
+          spawnSplashBurst2D(0, 18, '#38bdf8');
+
+          if (state.tiltDirection === 'LEFT') {
+            titleEl.textContent = '單腳抗漩渦中（僅可踩右腳往右撐離）';
+            subEl.textContent = '左側漩渦持續吸引，單踩右腳划槳脫離漩渦';
+          } else {
+            titleEl.textContent = '單腳抗漩渦中（僅可踩左腳往左撐離）';
+            subEl.textContent = '右側漩渦持續吸引，單踩左腳划槳脫離漩渦';
+          }
+          dotEl.className = 'w-2 h-2 rounded-full bg-amber-400 animate-ping';
+          phaseContainer.classList.remove('hidden');
+          phaseLabel.textContent = `單腳抗流 (${state.mode.challengeDuration}s)`;
+          break;
+
+        case GAME_STATES.RECOVERY:
+          state.phaseTimer = 0;
+          state.phaseTarget = state.mode.recoveryDuration;
+          state.recoveryBufferEnded = false;
+          state.tiltDirection = null;
+          state.centerLocked = false;
+          state.driftForce = 0;
+          state.targetTiltAngle = 0;
+          SoundFX.success();
+          spawnSplashBurst2D(0, 24, '#34d399');
+
+          titleEl.textContent = '雙腳回正（前 2 秒放腳緩衝不扣血）';
+          subEl.textContent = `2 秒緩衝後雙腳一定要踩著踏板（共 ${state.mode.recoveryDuration} 秒）`;
+          dotEl.className = 'w-2 h-2 rounded-full bg-sky-400 animate-ping';
+          phaseContainer.classList.remove('hidden');
+          phaseLabel.textContent = `雙腳回正 (${state.mode.recoveryDuration}s)`;
+          updatePhaseBar(state.mode.recoveryDuration, state.mode.recoveryDuration);
+          break;
+
+        case GAME_STATES.FALLING:
+          state.phaseTimer = 0;
+          state.phaseTarget = 0.65;
+          state.fallProgress = 0;
+          state.shakeTimer = 0.65;
+          const sideText = state.fallSide < 0 ? '左側石頭' : '右側石頭';
+          titleEl.textContent = `💥 撞上${sideText}扣 1 血並翻覆！`;
+          subEl.textContent = `已扣除 1 條血（剩餘 ${state.safetyRemaining} 條），正在播放撞擊翻覆動畫`;
+          dotEl.className = 'w-2 h-2 rounded-full bg-rose-500 animate-ping';
+          phaseContainer.classList.add('hidden');
+          break;
+
+        case GAME_STATES.SAFETY_RETURN:
+          state.phaseTimer = 0;
+          state.phaseTarget = 1.6;
+          state.tiltDirection = null;
+          state.centerLocked = false;
+          state.driftForce = 0;
+          state.balancePos = 0;
+          state.balanceStartPos = 0;
+          state.balanceStartAngle = 0;
+          state.balanceVel = 0;
+          state.boatXOffset = 0;
+          state.boatYOffset = 0;
+          state.currentTiltAngle = 0;
+          state.targetTiltAngle = 0;
+
+          titleEl.textContent = `已扶正回中央！剩餘 ${state.safetyRemaining} 條血`;
+          subEl.textContent = '獨木舟已重新穩固，準備繼續前進';
+          dotEl.className = 'w-2 h-2 rounded-full bg-rose-400 animate-ping';
+          phaseContainer.classList.remove('hidden');
+          phaseLabel.textContent = '重新啟航';
+          break;
+
+        case GAME_STATES.FINISH_CROSSING:
+          state.phaseTimer = 0;
+          state.phaseTarget = 1.35;
+          state.tiltDirection = null;
+          state.driftForce = 0;
+          state.boatXOffset = 0;
+          state.boatYOffset = 0;
+          state.currentTiltAngle = 0;
+          state.targetTiltAngle = 0;
+          state.finishBannerShown = false;
+          titleEl.textContent = '通過終點線・持續划行中';
+          subEl.textContent = '正在滑超過終點線，稍後顯示結算畫面';
+          dotEl.className = 'w-2 h-2 rounded-full bg-amber-400 animate-ping';
+          phaseContainer.classList.add('hidden');
+          break;
+      }
+
+      updatePedalVisuals();
+    }
+
+    function chooseNextTiltDirection() {
+      const len = state.lastDirections.length;
+      let nextDir = Math.random() < 0.5 ? 'LEFT' : 'RIGHT';
+      if (len >= 2 && state.lastDirections[len - 1] === state.lastDirections[len - 2]) {
+        nextDir = state.lastDirections[len - 1] === 'LEFT' ? 'RIGHT' : 'LEFT';
+      }
+      state.tiltDirection = nextDir;
+      state.centerLocked = false;
+      state.lastDirections.push(nextDir);
+      if (state.lastDirections.length > 4) state.lastDirections.shift();
+    }
+
+    function triggerHitRockImmediately(side) {
+      if (
+        state.current === GAME_STATES.FALLING ||
+        state.current === GAME_STATES.SAFETY_RETURN ||
+        state.current === GAME_STATES.FINISH_CROSSING ||
+        state.current === GAME_STATES.GAME_OVER
+      ) {
+        return;
+      }
+
+      state.fallSide = side;
+      state.balancePos = side;
+      state.driftForce = 0;
+      state.tiltDirection = null;
+
+      state.safetyRemaining = Math.max(0, state.safetyRemaining - 1);
+      state.safetyUsedCount += 1;
+      updateSafetyLEDs();
+      syncStatusToEGO1(); // 取代原本的 sendToEGO1(`L${state.safetyRemaining}\nB\n`);
+      SoundFX.fallDown();
+
+      spawnSplashBurst2D(side, 32, '#fef08a');
+      spawnSplashBurst2D(side, 24, '#e0f2fe');
+
+      if (state.safetyRemaining <= 0) {
+        finishGame('撞上石頭且 3 條船體耐久已全數用完，挑戰結束！');
+        return;
+      }
+
+      showToast(`撞上${side < 0 ? '左側' : '右側'}石頭！立即扣 1 血（剩餘 ${state.safetyRemaining} 條）`);
+      enterState(GAME_STATES.FALLING);
+    }
+
+    function deductLifeAndProceed(toastMessage, returnState = GAME_STATES.SAFETY_RETURN) {
+      if (state.current === GAME_STATES.GAME_OVER) return;
+      state.safetyRemaining = Math.max(0, state.safetyRemaining - 1);
+      state.safetyUsedCount += 1;
+      updateSafetyLEDs();
+      syncStatusToEGO1(); // 取代原本的 sendToEGO1(`L${state.safetyRemaining}\nB\n`);
+
+      if (state.safetyRemaining <= 0) {
+        finishGame('3 條船體耐久（安全機會）已全數用完，挑戰結束！');
+      } else {
+        showToast(toastMessage);
+        enterState(returnState);
+      }
+    }
+
+    function updateClinicalAssessmentUI(elapsed, reachedGoal) {
+      const modeName = state.mode ? state.mode.name : '簡單模式';
+      const targetSingleLegRef = state.mode && state.mode.id === 'standard' ? 75 : 50;
+      const singleLegSec = Math.round(state.totalSingleLegTime);
+      const endurancePct = Math.max(0, Math.min(100, Math.round((singleLegSec / targetSingleLegRef) * 100)));
+
+      let enduranceGrade = '待加強';
+      if (endurancePct >= 85) enduranceGrade = '優秀';
+      else if (endurancePct >= 65) enduranceGrade = '良好';
+      else if (endurancePct >= 40) enduranceGrade = '中等';
+
+      document.getElementById('statSingleLegTime').textContent = `${singleLegSec} 秒`;
+      document.getElementById('statLeftSuccess').textContent = `${state.leftSuccessCount} 次`;
+      document.getElementById('statRightSuccess').textContent = `${state.rightSuccessCount} 次`;
+      document.getElementById('enduranceGradeText').textContent = `${enduranceGrade} (${endurancePct}%)`;
+
+      const bar = document.getElementById('enduranceBar');
+      bar.style.width = `${endurancePct}%`;
+
+      const totalSuccess = state.completedChallenges;
+      const errors = state.safetyUsedCount;
+      const sideDiff = Math.abs(state.leftSuccessCount - state.rightSuccessCount);
+
+      let riskLevel = 'stable';
+      if (!reachedGoal || errors >= 3 || (elapsed < 90 && totalSuccess <= 2)) {
+        riskLevel = 'high';
+      } else if (errors >= 2 || endurancePct < 55 || sideDiff >= 3) {
+        riskLevel = 'watch';
+      }
+
+      const badge = document.getElementById('clinicalRiskBadge');
+      const summaryEl = document.getElementById('clinicalSummaryText');
+
+      if (riskLevel === 'stable') {
+        badge.textContent = '表現穩定・常規訓練';
+        badge.className = 'px-3 py-1 rounded-full text-xs font-black bg-emerald-100 text-emerald-800 border border-emerald-200';
+        bar.className = 'h-full rounded-full bg-gradient-to-r from-cyan-500 to-emerald-500 transition-all duration-300';
+        summaryEl.textContent = `於${modeName}完成 ${elapsed} 秒航行、成功抗流 ${totalSuccess} 次（扣血 ${errors} 次），累積單腳支撐 ${singleLegSec} 秒，肌耐力達「${enduranceGrade}」。對應單腳站立穩定度表現佳，目前可維持常規復健訓練並逐步進階。`;
+      } else if (riskLevel === 'watch') {
+        badge.textContent = '建議追蹤觀察';
+        badge.className = 'px-3 py-1 rounded-full text-xs font-black bg-amber-100 text-amber-800 border border-amber-200';
+        bar.className = 'h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-500 transition-all duration-300';
+        const asymNote = sideDiff >= 3 ? `左右腳成功次數差異較明顯（左 ${state.leftSuccessCount}／右 ${state.rightSuccessCount}），建議留意單側肌力或平衡不對稱。` : '';
+        summaryEl.textContent = `於${modeName}進行 ${elapsed} 秒、完成 ${totalSuccess} 次抗流（扣血 ${errors} 次），肌耐力為「${enduranceGrade}」。${asymNote}建議醫護持續追蹤近期訓練趨勢，必要時調整至較溫和模式或增加雙腳緩衝休息。`;
+      } else {
+        badge.textContent = '建議進一步專業評估';
+        badge.className = 'px-3 py-1 rounded-full text-xs font-black bg-rose-100 text-rose-800 border border-rose-200';
+        bar.className = 'h-full rounded-full bg-gradient-to-r from-rose-500 to-amber-500 transition-all duration-300';
+        summaryEl.textContent = `本次${modeName}於 ${elapsed} 秒提前結束或扣血達 ${errors} 次（成功抗流 ${totalSuccess} 次，累積單腳支撐 ${singleLegSec} 秒，肌耐力「${enduranceGrade}」）。動態重心控制與下肢肌耐力表現偏弱，建議醫護／物理治療師進一步安排完整臨床量表評估（如 BBS 柏格氏平衡量表、TUG 或下肢肌力測試）。`;
+      }
+    }
+
+    function finishGame(reasonText) {
+      state.current = GAME_STATES.GAME_OVER;
+      state.isPaused = false;
+      hideTiltBanners();
+      hideFinishBanner();
+      updatePedalVisuals();
+      updatePauseButtonUI();
+      SoundFX.gameOver();
+
+      // 先更新最後血量與時間，延遲 50ms 後送出平衡次數（點亮右邊 4 顆七段顯示器）
+      const cntStr = String(Math.min(99, state.completedChallenges)).padStart(2, '0');
+      syncStatusToEGO1();
+      setTimeout(() => {
+        sendToEGO1(`E${cntStr}\n`);
+      }, 50);
+
+      const reachedGoal = state.safetyRemaining > 0 && state.remainingTime <= 0;
+      if (reachedGoal) {
+        state.balancePos = 0;
+        state.currentTiltAngle = 0;
+        state.boatXOffset = 0;
+        state.boatYOffset = 0;
+        spawnSplashBurst2D(0, 42, '#fbbf24');
+      }
+
+      const elapsed = Math.min(state.totalDuration, Math.round(state.totalDuration - state.remainingTime));
+      document.getElementById('endTitle').textContent = reachedGoal ? '🎉 成功衝過激流終點！' : '航行提前結束';
+      document.getElementById('endReasonText').textContent = reasonText;
+      document.getElementById('statMode').textContent = state.mode ? state.mode.name : '簡單模式';
+      document.getElementById('statTime').textContent = `${elapsed} 秒`;
+      document.getElementById('statChallenges').textContent = `${state.completedChallenges} 次`;
+      document.getElementById('statSafetyUsed').textContent = `扣 ${state.safetyUsedCount} 血 (剩 ${state.safetyRemaining} 條)`;
+
+      updateClinicalAssessmentUI(elapsed, reachedGoal);
+
+      const modal = document.getElementById('gameOverModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function resetToMenu() {
+      state.current = GAME_STATES.MENU;
+      state.isPaused = false;
+      state.remainingTime = state.totalDuration;
+      state.completedChallenges = 0;
+      state.leftSuccessCount = 0;
+      state.rightSuccessCount = 0;
+      state.totalSingleLegTime = 0;
+      state.tiltDirection = null;
+      state.centerLocked = false;
+      state.recoveryBufferEnded = false;
+      state.balancePos = 0;
+      state.balanceStartPos = 0;
+      state.balanceStartAngle = 0;
+      state.balanceVel = 0;
+      state.driftForce = 0;
+      state.vortexIntensity = 0;
+      state.currentTiltAngle = 0;
+      state.targetTiltAngle = 0;
+      state.boatXOffset = 0;
+      state.boatYOffset = 0;
+      state.finishLineY = -120;
+      state.finishBannerShown = false;
+      hideTiltBanners();
+      hideFinishBanner();
+      updatePedalVisuals();
+      updatePauseButtonUI();
+      updateMainTimerUI();
+      updateCompletedCountUI();
+
+      document.getElementById('pauseModal').classList.add('hidden');
+      document.getElementById('pauseModal').classList.remove('flex');
+      document.getElementById('gameOverModal').classList.add('hidden');
+      document.getElementById('gameOverModal').classList.remove('flex');
+      document.getElementById('startModal').classList.remove('hidden');
+      document.getElementById('phaseTimerContainer').classList.add('hidden');
+      document.getElementById('gameStateTitle').textContent = '等待啟動航行';
+      document.getElementById('gameStateSubtitle').textContent = '請選擇訓練模式並雙腳踩穩踏板';
+    }
+
+    function updateBalancePhysics(dt) {
+      let pedalForce = 0;
+      if (state.pedalR && !state.pedalL) pedalForce = 0.36;
+      else if (state.pedalL && !state.pedalR) pedalForce = -0.36;
+      else if (state.pedalL && state.pedalR) {
+        if (state.current === GAME_STATES.NORMAL_WALK || state.current === GAME_STATES.RECOVERY) {
+          pedalForce = -state.balancePos * 0.9;
+        }
+      }
+
+      if (state.current === GAME_STATES.BALANCING) {
+        const progress = Math.min(1, Math.max(0, state.phaseTimer / state.phaseTarget));
+        const easedProgress = 1 - (1 - progress) * (1 - progress);
+        state.balancePos = state.balanceStartPos * (1 - easedProgress);
+        state.balanceVel = 0;
+        state.targetTiltAngle = state.balancePos * 0.55;
+        state.currentTiltAngle = state.balanceStartAngle * (1 - easedProgress);
+        if (progress >= 1 && !state.centerLocked) {
+          state.balancePos = 0;
+          state.currentTiltAngle = 0;
+          state.centerLocked = true;
+        }
+        return false;
+      }
+
+      const totalVel = state.driftForce + pedalForce;
+      state.balanceVel = totalVel;
+      state.balancePos += totalVel * dt;
+
+      state.targetTiltAngle = state.balancePos * 0.55;
+      state.currentTiltAngle += (state.targetTiltAngle - state.currentTiltAngle) * Math.min(1, dt * 6.5);
+
+      if (state.balancePos <= -1.0) { triggerHitRockImmediately(-1); return true; }
+      if (state.balancePos >= 1.0) { triggerHitRockImmediately(1); return true; }
+      return false;
+    }
+
+    function updateGame(dt) {
+      if (state.isPaused) return;
+
+      const isVortexActive = (state.current === GAME_STATES.TILT_WARNING || state.current === GAME_STATES.BALANCING) && state.tiltDirection !== null;
+      state.vortexIntensity += ((isVortexActive ? 1.0 : 0.0) - state.vortexIntensity) * Math.min(1, dt * 6);
+
+      if (state.shakeTimer > 0) state.shakeTimer = Math.max(0, state.shakeTimer - dt);
+
+      const isMoving = [
+        GAME_STATES.NORMAL_WALK,
+        GAME_STATES.TILT_WARNING,
+        GAME_STATES.BALANCING,
+        GAME_STATES.RECOVERY,
+        GAME_STATES.FINISH_CROSSING
+      ].includes(state.current);
+
+      const speedMult = state.current === GAME_STATES.FINISH_CROSSING
+        ? 1.75
+        : (isMoving ? (state.current === GAME_STATES.BALANCING ? 0.92 : 1.35) : 0.35);
+      state.paddleCycle += dt * 8.5 * (isMoving ? speedMult : 0.25);
+      state.scrollOffset += dt * 240 * speedMult;
+
+      if (isMoving) {
+        state.wakeTimer += dt * speedMult;
+        if (state.wakeTimer >= 0.05) {
+          state.wakeTimer = 0;
+          spawnWakeFoam2D();
+        }
+        state.paddleSplashTimer += dt * speedMult;
+        if (state.paddleSplashTimer >= 0.14) {
+          state.paddleSplashTimer = 0;
+          spawnPaddleSplash2D();
+        }
+      }
+
+      updateParticles2D(dt);
+
+      if (state.current === GAME_STATES.MENU || state.current === GAME_STATES.GAME_OVER) return;
+
+      if (state.current === GAME_STATES.FINISH_CROSSING) {
+        state.balancePos += (0 - state.balancePos) * Math.min(1, dt * 7);
+        state.currentTiltAngle += (0 - state.currentTiltAngle) * Math.min(1, dt * 8);
+        const { boatY } = getRiverMetrics(window.innerWidth, window.innerHeight);
+        state.finishLineY += dt * 360;
+
+        if (!state.finishBannerShown && state.finishLineY >= boatY) {
+          state.finishBannerShown = true;
+          showFinishBanner();
+          SoundFX.success();
+          spawnSplashBurst2D(0, 36, '#fbbf24');
+        }
+
+        state.phaseTimer += dt;
+        if (state.phaseTimer >= state.phaseTarget) {
+          finishGame('成功駕馭獨木舟撐過 150 秒激流，順利划超過「河道終點・勝利水門」！');
+        }
+        return;
+      }
+
+      if (state.current === GAME_STATES.READY_DETECT) {
+        state.currentTiltAngle += (0 - state.currentTiltAngle) * Math.min(1, dt * 8);
+        if (state.pedalL && state.pedalR) {
+          state.phaseTimer += dt;
+          const rem = Math.ceil(state.phaseTarget - state.phaseTimer);
+          if (rem !== lastReadyWholeSecond && rem > 0) { lastReadyWholeSecond = rem; SoundFX.tick(); }
+          updatePhaseBar(state.phaseTarget - state.phaseTimer, state.phaseTarget);
+          if (state.phaseTimer >= state.phaseTarget) {
+            SoundFX.start();
+            syncStatusToEGO1(); // 取代原本的 sendToEGO1('S\nL3\n');
+            showToast('站穩確認完成！獨木舟出發衝向終點水門');
+            enterState(GAME_STATES.NORMAL_WALK);
+          }
+        } else {
+          if (state.phaseTimer > 0) { state.phaseTimer = 0; lastReadyWholeSecond = 3; }
+          updatePhaseBar(3.0, 3.0);
+        }
+        return;
+      }
+
+      state.remainingTime = Math.max(0, state.remainingTime - dt);
+      const currentWhole = Math.ceil(state.remainingTime);
+      if (currentWhole !== lastWholeSecond) {
+        lastWholeSecond = currentWhole;
+        updateMainTimerUI();
+        syncStatusToEGO1(); // 新增：每秒同步剩餘時間到板子左邊 4 顆七段顯示器
+        if (currentWhole <= 5 && currentWhole > 0) SoundFX.tick();
+      }
+
+      if (state.remainingTime <= 0) {
+        state.remainingTime = 0;
+        updateMainTimerUI();
+        const { boatY } = getRiverMetrics(window.innerWidth, window.innerHeight);
+        state.finishLineY = boatY - 85;
+        enterState(GAME_STATES.FINISH_CROSSING);
+        return;
+      }
+
+      switch (state.current) {
+        case GAME_STATES.NORMAL_WALK:
+          state.driftForce = 0;
+          if (updateBalancePhysics(dt)) return;
+          state.phaseTimer += dt;
+          if (state.phaseTimer >= state.phaseTarget) enterState(GAME_STATES.TILT_WARNING);
+          break;
+
+        case GAME_STATES.TILT_WARNING: {
+          if (updateBalancePhysics(dt)) return;
+          const pressedCorrectFoot =
+            (state.tiltDirection === 'LEFT' && state.pedalR && !state.pedalL) ||
+            (state.tiltDirection === 'RIGHT' && state.pedalL && !state.pedalR);
+          if (pressedCorrectFoot) enterState(GAME_STATES.BALANCING);
+          break;
+        }
+
+        case GAME_STATES.BALANCING: {
+          const isSingleFootOnly = (state.pedalL && !state.pedalR) || (!state.pedalL && state.pedalR);
+          const isCorrectSingleFoot =
+            (state.tiltDirection === 'LEFT' && state.pedalR && !state.pedalL) ||
+            (state.tiltDirection === 'RIGHT' && state.pedalL && !state.pedalR);
+
+          if (!isSingleFootOnly || !isCorrectSingleFoot) {
+            const reasonMsg = (!state.pedalL && !state.pedalR)
+              ? '漩渦中雙腳踩空！扣除 1 條血，扶正後繼續航行'
+              : '漩渦中只能踩正確單腳划槳撐離！扣除 1 條血';
+            state.shakeTimer = 0.35;
+            SoundFX.fallDown();
+            deductLifeAndProceed(reasonMsg, GAME_STATES.SAFETY_RETURN);
+            return;
+          }
+
+          state.totalSingleLegTime += dt;
+          state.phaseTimer += dt;
+          updatePhaseBar(state.phaseTarget - state.phaseTimer, state.phaseTarget);
+          if (updateBalancePhysics(dt)) return;
+
+          if (state.phaseTimer >= state.phaseTarget) {
+            if (state.tiltDirection === 'LEFT') state.rightSuccessCount += 1;
+            else if (state.tiltDirection === 'RIGHT') state.leftSuccessCount += 1;
+            state.balancePos = 0;
+            state.currentTiltAngle = 0;
+            state.completedChallenges += 1;
+            updateCompletedCountUI();
+            enterState(GAME_STATES.RECOVERY);
+          }
+          break;
+        }
+
+        case GAME_STATES.RECOVERY: {
+          if (state.phaseTimer < RECOVERY_BUFFER_DURATION) {
+            state.balancePos = 0;
+            state.currentTiltAngle += (0 - state.currentTiltAngle) * Math.min(1, dt * 10);
+          } else {
+            if (!state.recoveryBufferEnded) {
+              state.recoveryBufferEnded = true;
+              const titleEl = document.getElementById('gameStateTitle');
+              const subEl = document.getElementById('gameStateSubtitle');
+              const dotEl = document.getElementById('stateIndicatorDot');
+              if (titleEl) titleEl.textContent = '雙腳回正：雙腳一定要踩著！';
+              if (subEl) subEl.textContent = '緩衝已結束，請維持雙腳同時踩踏';
+              if (dotEl) dotEl.className = 'w-2 h-2 rounded-full bg-cyan-400 animate-ping';
+              updatePedalVisuals();
+            }
+
+            if (!state.pedalL || !state.pedalR) {
+              state.shakeTimer = 0.35;
+              SoundFX.fallDown();
+              deductLifeAndProceed(
+                `雙腳回正時間內未雙腳踩著！扣除 1 條血（剩餘 ${Math.max(0, state.safetyRemaining - 1)} 條血）`,
+                GAME_STATES.SAFETY_RETURN
+              );
+              return;
+            }
+
+            state.driftForce = -state.balancePos * 0.65;
+            if (updateBalancePhysics(dt)) return;
+          }
+
+          state.phaseTimer += dt;
+          updatePhaseBar(state.phaseTarget - state.phaseTimer, state.phaseTarget);
+          if (state.phaseTimer >= state.phaseTarget) enterState(GAME_STATES.NORMAL_WALK);
+          break;
+        }
+
+        case GAME_STATES.FALLING:
+          state.phaseTimer += dt;
+          state.fallProgress = Math.min(1, state.phaseTimer / state.phaseTarget);
+          const rebound = Math.sin(state.fallProgress * Math.PI) * 26;
+          const easeIn = state.fallProgress * state.fallProgress;
+          state.currentTiltAngle = state.fallSide * (0.55 + easeIn * 1.45);
+          state.boatXOffset = -state.fallSide * (28 + rebound * 0.5);
+          state.boatYOffset = -rebound;
+
+          if (state.phaseTimer >= state.phaseTarget) enterState(GAME_STATES.SAFETY_RETURN);
+          break;
+
+        case GAME_STATES.SAFETY_RETURN:
+          state.currentTiltAngle += (0 - state.currentTiltAngle) * Math.min(1, dt * 10);
+          state.phaseTimer += dt;
+          updatePhaseBar(state.phaseTarget - state.phaseTimer, state.phaseTarget);
+          if (state.phaseTimer >= state.phaseTarget) enterState(GAME_STATES.NORMAL_WALK);
+          break;
+      }
+    }
+
+    function updateMainTimerUI() {
+      const secs = Math.ceil(state.remainingTime);
+      document.getElementById('mainTimerDisplay').textContent = secs;
+      const pct = Math.max(0, Math.min(100, (state.remainingTime / state.totalDuration) * 100));
+      const bar = document.getElementById('mainTimerBar');
+      bar.style.width = `${pct}%`;
+      bar.className = secs <= 8
+        ? 'h-full bg-rose-500 transition-all duration-300'
+        : 'h-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-300';
+    }
+
+    function updateCompletedCountUI() {
+      const el = document.getElementById('hudCompletedCount');
+      if (el) el.textContent = state.completedChallenges;
+    }
+
+    function updatePhaseBar(remaining, total) {
+      const safeRem = Math.max(0, remaining);
+      document.getElementById('phaseSeconds').textContent = `${safeRem.toFixed(1)} 秒`;
+      const pct = Math.max(0, Math.min(100, (safeRem / total) * 100));
+      document.getElementById('phaseProgressBar').style.width = `${pct}%`;
+    }
+
+    function updateSafetyLEDs() {
+      for (let i = 0; i < 3; i++) {
+        const led = document.getElementById(`led-${i}`);
+        if (i < state.safetyRemaining) {
+          led.className = 'w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-emerald-500 border border-emerald-200 shadow-[0_0_10px_rgba(16,185,129,0.8)] flex items-center justify-center transition-all duration-300 scale-100';
+        } else {
+          led.className = 'w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-slate-700 border border-slate-600 flex items-center justify-center transition-all duration-300 scale-90 opacity-45';
+        }
+      }
+      const txt = document.getElementById('safetyText');
+      txt.textContent = `剩餘 ${state.safetyRemaining} 條血`;
+      txt.className = state.safetyRemaining === 1
+        ? 'text-[10px] font-black text-rose-400 mt-0.5'
+        : 'text-[10px] font-bold text-emerald-400 mt-0.5';
+    }
+
+    function showTiltBanner(dir) {
+      hideTiltBanners();
+      if (dir === 'LEFT') {
+        const el = document.getElementById('leftTiltBanner');
+        el.classList.remove('opacity-0', 'scale-90');
+        el.classList.add('opacity-100', 'scale-100');
+      } else if (dir === 'RIGHT') {
+        const el = document.getElementById('rightTiltBanner');
+        el.classList.remove('opacity-0', 'scale-90');
+        el.classList.add('opacity-100', 'scale-100');
+      }
+    }
+
+    function hideTiltBanners() {
+      const l = document.getElementById('leftTiltBanner');
+      const r = document.getElementById('rightTiltBanner');
+      l.classList.add('opacity-0', 'scale-90'); l.classList.remove('opacity-100', 'scale-100');
+      r.classList.add('opacity-0', 'scale-90'); r.classList.remove('opacity-100', 'scale-100');
+    }
+
+    function showFinishBanner() {
+      const el = document.getElementById('finishCrossingBanner');
+      if (!el) return;
+      el.classList.remove('opacity-0', 'scale-90');
+      el.classList.add('opacity-100', 'scale-100');
+    }
+
+    function hideFinishBanner() {
+      const el = document.getElementById('finishCrossingBanner');
+      if (!el) return;
+      el.classList.add('opacity-0', 'scale-90');
+      el.classList.remove('opacity-100', 'scale-100');
+    }
+
+    let toastTimeout = null;
+    function showToast(msg) {
+      const box = document.getElementById('toastBox');
+      const content = document.getElementById('toastContent');
+      content.textContent = msg;
+      box.classList.remove('opacity-0', '-translate-y-2');
+      box.classList.add('opacity-100', 'translate-y-0');
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        box.classList.add('opacity-0', '-translate-y-2');
+        box.classList.remove('opacity-100', 'translate-y-0');
+      }, 2600);
+    }
+
+    // --------------------------------------------------------------------------
+    // 9. 精緻 2D 畫布渲染引擎
+    // --------------------------------------------------------------------------
+    const canvas2D = document.getElementById('gameCanvas2D');
+    const ctx2D = canvas2D.getContext('2d');
+
+    function seededRand(seed) {
+      const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453123;
+      return x - Math.floor(x);
+    }
+
+    function getRiverMetrics(W, H) {
+      const riverWidth = Math.min(W * 0.62, 680);
+      const centerX = W * 0.5;
+      const leftBankX = centerX - riverWidth * 0.5;
+      const rightBankX = centerX + riverWidth * 0.5;
+      const boatY = H * 0.54;
+      const maxBoatOffsetX = riverWidth * 0.36;
+      return { riverWidth, centerX, leftBankX, rightBankX, boatY, maxBoatOffsetX };
+    }
+
+    function spawnWakeFoam2D() {
+      const { centerX, boatY, maxBoatOffsetX } = getRiverMetrics(window.innerWidth, window.innerHeight);
+      const bx = centerX + state.balancePos * maxBoatOffsetX + state.boatXOffset;
+      for (const side of [-1, 1]) {
+        particles2D.push({
+          type: 'foam',
+          x: bx + side * 18 + (Math.random() - 0.5) * 8,
+          y: boatY + 54 + (Math.random() - 0.5) * 6,
+          vx: side * (28 + Math.random() * 24),
+          vy: 145 + Math.random() * 55,
+          radius: 5 + Math.random() * 4,
+          color: '#f0f9ff',
+          life: 0.55,
+          maxLife: 0.55
+        });
+      }
+    }
+
+    function spawnPaddleSplash2D() {
+      const { centerX, boatY, maxBoatOffsetX } = getRiverMetrics(window.innerWidth, window.innerHeight);
+      const bx = centerX + state.balancePos * maxBoatOffsetX + state.boatXOffset;
+      const swing = Math.sin(state.paddleCycle);
+      const side = swing >= 0 ? 1 : -1;
+      for (let i = 0; i < 4; i++) {
+        particles2D.push({
+          type: 'splash',
+          x: bx + side * (46 + Math.random() * 14),
+          y: boatY + swing * 14 + (Math.random() - 0.5) * 10,
+          vx: side * (45 + Math.random() * 50),
+          vy: 40 + Math.random() * 60,
+          radius: 4 + Math.random() * 3.5,
+          color: '#e0f2fe',
+          life: 0.38,
+          maxLife: 0.38
+        });
+      }
+    }
+
+    function spawnSplashBurst2D(normSide, count = 24, color = '#38bdf8') {
+      const { centerX, boatY, maxBoatOffsetX } = getRiverMetrics(window.innerWidth, window.innerHeight);
+      const bx = centerX + normSide * maxBoatOffsetX + state.boatXOffset;
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + Math.random() * 0.35;
+        const speed = 75 + Math.random() * 150;
+        particles2D.push({
+          type: 'burst',
+          x: bx,
+          y: boatY,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          radius: 5 + Math.random() * 5,
+          color,
+          life: 0.65 + Math.random() * 0.2,
+          maxLife: 0.85
+        });
+      }
+    }
+
+    function updateParticles2D(dt) {
+      for (let i = particles2D.length - 1; i >= 0; i--) {
+        const p = particles2D[i];
+        p.life -= dt;
+        if (p.life <= 0) {
+          particles2D.splice(i, 1);
+          continue;
+        }
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vx *= 0.95;
+      }
+    }
+
+    function drawDetailedRiverRock2D(x, y, rx, ry, rot, side, seed) {
+      const r1 = seededRand(seed + 1);
+      const r2 = seededRand(seed + 2);
+      const r3 = seededRand(seed + 3);
+      const hasMoss = r1 > 0.35;
+
+      ctx2D.save();
+      ctx2D.translate(x, y);
+      ctx2D.rotate(rot);
+
+      ctx2D.fillStyle = 'rgba(7, 89, 133, 0.35)';
+      ctx2D.beginPath();
+      ctx2D.ellipse(side * 3, 5, rx * 1.12, ry * 1.08, 0, 0, Math.PI * 2);
+      ctx2D.fill();
+
+      const rockGrad = ctx2D.createLinearGradient(-rx, -ry, rx, ry);
+      rockGrad.addColorStop(0, '#64748b');
+      rockGrad.addColorStop(0.55, '#475569');
+      rockGrad.addColorStop(1, '#1e293b');
+      ctx2D.fillStyle = rockGrad;
+      ctx2D.strokeStyle = '#0f172a';
+      ctx2D.lineWidth = 2;
+
+      ctx2D.beginPath();
+      const pts = 7;
+      for (let i = 0; i < pts; i++) {
+        const ang = (Math.PI * 2 * i) / pts;
+        const jitter = 0.82 + seededRand(seed + i * 11) * 0.32;
+        const px = Math.cos(ang) * rx * jitter;
+        const py = Math.sin(ang) * ry * jitter;
+        if (i === 0) ctx2D.moveTo(px, py);
+        else ctx2D.lineTo(px, py);
+      }
+      ctx2D.closePath();
+      ctx2D.fill();
+      ctx2D.stroke();
+
+      ctx2D.fillStyle = 'rgba(203, 213, 225, 0.36)';
+      ctx2D.beginPath();
+      ctx2D.ellipse(-rx * 0.25, -ry * 0.25, rx * 0.45, ry * 0.3, -0.35, 0, Math.PI * 2);
+      ctx2D.fill();
+
+      ctx2D.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+      ctx2D.lineWidth = 1.5;
+      ctx2D.beginPath();
+      ctx2D.moveTo(-rx * 0.25, ry * 0.1);
+      ctx2D.lineTo(rx * (0.1 + r2 * 0.25), -ry * 0.15);
+      ctx2D.stroke();
+
+      if (hasMoss) {
+        ctx2D.fillStyle = r3 > 0.5 ? '#4d7c0f' : '#65a30d';
+        ctx2D.beginPath();
+        ctx2D.ellipse(
+          side < 0 ? rx * 0.18 : -rx * 0.18,
+          -ry * 0.28,
+          rx * (0.34 + r2 * 0.18),
+          ry * (0.22 + r3 * 0.12),
+          side * 0.25,
+          0,
+          Math.PI * 2
+        );
+        ctx2D.fill();
+      }
+
+      ctx2D.restore();
+    }
+
+    function drawForestTree2D(x, y, scale, sway, seed, isPine) {
+      const paletteIndex = Math.floor(seededRand(seed + 5) * 3);
+      const palettes = [
+        { shadow: '#14532d', mid: '#15803d', light: '#22c55e', accent: '#4ade80' },
+        { shadow: '#0f3d2e', mid: '#047857', light: '#10b981', accent: '#34d399' },
+        { shadow: '#1a472a', mid: '#2f6f36', light: '#4d943b', accent: '#84cc16' }
+      ];
+      const pal = palettes[paletteIndex];
+
+      ctx2D.save();
+      ctx2D.translate(x + sway, y);
+      ctx2D.scale(scale, scale);
+
+      ctx2D.fillStyle = 'rgba(6, 24, 15, 0.28)';
+      ctx2D.beginPath();
+      ctx2D.ellipse(5, 11, 22, 11, 0.15, 0, Math.PI * 2);
+      ctx2D.fill();
+
+      ctx2D.fillStyle = '#5c3a21';
+      ctx2D.strokeStyle = '#3b2312';
+      ctx2D.lineWidth = 1.8;
+      ctx2D.beginPath();
+      ctx2D.roundRect(-4.5, -2, 9, 15, 3);
+      ctx2D.fill();
+      ctx2D.stroke();
+
+      if (isPine) {
+        const tiers = [
+          { yOff: 4, r: 22 },
+          { yOff: -9, r: 17.5 },
+          { yOff: -21, r: 12.5 }
+        ];
+        for (const t of tiers) {
+          ctx2D.fillStyle = pal.shadow;
+          ctx2D.beginPath();
+          ctx2D.arc(1.5, t.yOff + 1.5, t.r, 0, Math.PI * 2);
+          ctx2D.fill();
+
+          ctx2D.fillStyle = pal.mid;
+          ctx2D.beginPath();
+          ctx2D.arc(0, t.yOff, t.r, 0, Math.PI * 2);
+          ctx2D.fill();
+
+          ctx2D.fillStyle = pal.light;
+          ctx2D.beginPath();
+          ctx2D.arc(-t.r * 0.24, t.yOff - t.r * 0.24, t.r * 0.62, 0, Math.PI * 2);
+          ctx2D.fill();
+        }
+      } else {
+        const puffs = [
+          { dx: -11, dy: 2, r: 14, c: pal.shadow },
+          { dx: 11, dy: 3, r: 13.5, c: pal.mid },
+          { dx: 0, dy: -7, r: 17.5, c: pal.mid },
+          { dx: -6, dy: -10, r: 12, c: pal.light },
+          { dx: 5, dy: -6, r: 10.5, c: pal.accent }
+        ];
+        for (const pf of puffs) {
+          ctx2D.fillStyle = pf.c;
+          ctx2D.beginPath();
+          ctx2D.arc(pf.dx, pf.dy, pf.r, 0, Math.PI * 2);
+          ctx2D.fill();
+        }
+      }
+
+      ctx2D.restore();
+    }
+
+    function drawBankUndergrowth2D(x, y, side, seed) {
+      const r = seededRand(seed);
+      ctx2D.save();
+      ctx2D.translate(x, y);
+
+      ctx2D.strokeStyle = r > 0.5 ? '#4ade80' : '#84cc16';
+      ctx2D.lineWidth = 2.2;
+      ctx2D.lineCap = 'round';
+      for (let i = -2; i <= 2; i++) {
+        ctx2D.beginPath();
+        ctx2D.moveTo(i * 4, 4);
+        ctx2D.quadraticCurveTo(i * 5 + side * 2, -5, i * 6 + side * 4, -12 + Math.abs(i) * 2);
+        ctx2D.stroke();
+      }
+
+      if (r > 0.45) {
+        ctx2D.fillStyle = '#15803d';
+        ctx2D.beginPath();
+        ctx2D.arc(side * 6, 0, 8, 0, Math.PI * 2);
+        ctx2D.fill();
+        ctx2D.fillStyle = '#22c55e';
+        ctx2D.beginPath();
+        ctx2D.arc(side * 5 - 1, -2, 5.5, 0, Math.PI * 2);
+        ctx2D.fill();
+      }
+
+      ctx2D.restore();
+    }
+
+    function drawRiverAndScenery2D(W, H, timeSec, metrics) {
+      const { leftBankX, rightBankX, riverWidth } = metrics;
+
+      // 1. 河水漸層基底
+      const waterGrad = ctx2D.createLinearGradient(leftBankX, 0, rightBankX, 0);
+      waterGrad.addColorStop(0, '#0ea5e9');
+      waterGrad.addColorStop(0.2, '#0284c7');
+      waterGrad.addColorStop(0.5, '#0369a1');
+      waterGrad.addColorStop(0.8, '#0284c7');
+      waterGrad.addColorStop(1, '#0ea5e9');
+      ctx2D.fillStyle = waterGrad;
+      ctx2D.fillRect(leftBankX, 0, riverWidth, H);
+
+      // 2. 滾動水流紋路與白色激流泡沫線（以連續世界座標避免跨越邊界跳動）
+      const tileH = 140;
+      const minWaterTile = Math.floor((-80 - state.scrollOffset) / tileH);
+      const maxWaterTile = Math.ceil((H + 80 - state.scrollOffset) / tileH);
+
+      for (let tIdx = minWaterTile; tIdx <= maxWaterTile; tIdx++) {
+        const y = tIdx * tileH + state.scrollOffset;
+        ctx2D.fillStyle = 'rgba(255, 255, 255, 0.06)';
+        ctx2D.beginPath();
+        ctx2D.roundRect(leftBankX + riverWidth * 0.24, y, riverWidth * 0.14, 72, 36);
+        ctx2D.roundRect(leftBankX + riverWidth * 0.62, y + 38, riverWidth * 0.14, 72, 36);
+        ctx2D.fill();
+
+        ctx2D.strokeStyle = 'rgba(224, 242, 254, 0.34)';
+        ctx2D.lineWidth = 2.5;
+        ctx2D.lineCap = 'round';
+        for (let lane = 1; lane <= 4; lane++) {
+          const lx = leftBankX + (riverWidth * lane) / 5 + Math.sin(tIdx * 1.4 + timeSec * 2 + lane) * 14;
+          ctx2D.beginPath();
+          ctx2D.moveTo(lx - 18, y + lane * 22);
+          ctx2D.quadraticCurveTo(lx, y + lane * 22 - 8, lx + 18, y + lane * 22);
+          ctx2D.stroke();
+        }
+      }
+
+      // 3. 左右森林河岸
+      const leftGrass = ctx2D.createLinearGradient(0, 0, leftBankX, 0);
+      leftGrass.addColorStop(0, '#0f3d24');
+      leftGrass.addColorStop(0.55, '#14532d');
+      leftGrass.addColorStop(0.88, '#166534');
+      leftGrass.addColorStop(1, '#22c55e');
+      ctx2D.fillStyle = leftGrass;
+      ctx2D.fillRect(0, 0, Math.max(0, leftBankX), H);
+
+      const rightGrass = ctx2D.createLinearGradient(rightBankX, 0, W, 0);
+      rightGrass.addColorStop(0, '#22c55e');
+      rightGrass.addColorStop(0.12, '#166534');
+      rightGrass.addColorStop(0.45, '#14532d');
+      rightGrass.addColorStop(1, '#0f3d24');
+      ctx2D.fillStyle = rightGrass;
+      ctx2D.fillRect(rightBankX, 0, Math.max(0, W - rightBankX), H);
+
+      // 岸邊白色浪花帶
+      ctx2D.strokeStyle = 'rgba(240, 249, 255, 0.65)';
+      ctx2D.lineWidth = 5;
+      ctx2D.beginPath();
+      ctx2D.moveTo(leftBankX, 0);
+      ctx2D.lineTo(leftBankX, H);
+      ctx2D.moveTo(rightBankX, 0);
+      ctx2D.lineTo(rightBankX, H);
+      ctx2D.stroke();
+
+      // 非對稱森林樹木與河畔石頭（每個 rowIdx 綁定唯一連續世界座標，絕不跳動）
+      const step = 115;
+      const minRow = Math.floor((-120 - state.scrollOffset) / step);
+      const maxRow = Math.ceil((H + 120 - state.scrollOffset) / step);
+
+      for (let rowIdx = minRow; rowIdx <= maxRow; rowIdx++) {
+        const baseScreenY = rowIdx * step + state.scrollOffset;
+
+        for (const side of [-1, 1]) {
+          const sideCode = side < 0 ? 101 : 209;
+          const seed = rowIdx * 37 + sideCode;
+          const bankEdge = side < 0 ? leftBankX : rightBankX;
+          const availableOuter = side < 0 ? leftBankX : (W - rightBankX);
+
+          const featureRoll = seededRand(seed + 7);
+          const yJitter = (seededRand(seed + 13) - 0.5) * 44;
+          const drawY = baseScreenY + yJitter;
+
+          if (featureRoll < 0.42) {
+            const rx = 14 + seededRand(seed + 19) * 11;
+            const ry = 18 + seededRand(seed + 23) * 12;
+            const rockX = bankEdge - side * (6 + seededRand(seed + 29) * 10);
+            const rot = side * (0.15 + seededRand(seed + 31) * 0.45);
+            drawDetailedRiverRock2D(rockX, drawY, rx, ry, rot, side, seed + 41);
+
+            if (seededRand(seed + 47) > 0.52) {
+              drawDetailedRiverRock2D(
+                rockX - side * (rx * 0.75 + 6),
+                drawY + (seededRand(seed + 53) - 0.5) * 26,
+                rx * 0.58,
+                ry * 0.55,
+                -rot * 0.8,
+                side,
+                seed + 59
+              );
+            }
+          } else if (availableOuter > 18) {
+            drawBankUndergrowth2D(bankEdge + side * 10, drawY + 14, side, seed + 61);
+          }
+
+          if (availableOuter > 36 && seededRand(seed + 71) > 0.24) {
+            const depthRatio = 0.28 + seededRand(seed + 73) * 0.56;
+            const treeX = bankEdge + side * Math.min(availableOuter - 18, Math.max(22, availableOuter * depthRatio));
+            const treeY = drawY + (seededRand(seed + 79) - 0.5) * 38;
+            const scale = 0.78 + seededRand(seed + 83) * 0.48;
+            const isPine = seededRand(seed + 89) > 0.48;
+            const sway = Math.sin(timeSec * (1.8 + seededRand(seed + 97)) + seed) * 2.4;
+            drawForestTree2D(treeX, treeY, scale, sway, seed + 103, isPine);
+          }
+        }
+      }
+
+      // 4. 終點勝利水門
+      if (state.current !== GAME_STATES.MENU) {
+        const progress = Math.max(0, Math.min(1, 1 - state.remainingTime / state.totalDuration));
+        const gateY = state.current === GAME_STATES.FINISH_CROSSING
+          ? state.finishLineY
+          : (-120 + progress * (metrics.boatY + 40));
+        if (gateY > -80 && gateY < H + 80) {
+          drawFinishGate2D(leftBankX + 24, rightBankX - 24, gateY);
+        }
+      }
+    }
+
+    function drawFinishGate2D(x1, x2, y) {
+      ctx2D.save();
+      ctx2D.strokeStyle = '#fbbf24';
+      ctx2D.lineWidth = 6;
+      ctx2D.beginPath();
+      ctx2D.moveTo(x1, y);
+      ctx2D.lineTo(x2, y);
+      ctx2D.stroke();
+
+      const span = x2 - x1;
+      const cells = 12;
+      const cw = span / cells;
+      for (let i = 0; i < cells; i++) {
+        ctx2D.fillStyle = i % 2 === 0 ? '#ffffff' : '#0f172a';
+        ctx2D.fillRect(x1 + i * cw, y - 5, cw, 10);
+      }
+
+      for (const px of [x1, x2]) {
+        ctx2D.fillStyle = '#f59e0b';
+        ctx2D.beginPath();
+        ctx2D.arc(px, y, 13, 0, Math.PI * 2);
+        ctx2D.fill();
+        ctx2D.strokeStyle = '#ffffff';
+        ctx2D.lineWidth = 3;
+        ctx2D.stroke();
+      }
+      ctx2D.restore();
+    }
+
+    function drawVortex2D(timeSec, metrics) {
+      if (state.vortexIntensity <= 0.02 || !state.tiltDirection) return;
+      const { centerX, boatY, maxBoatOffsetX } = metrics;
+      const side = state.tiltDirection === 'LEFT' ? -1 : 1;
+      const vx = centerX + side * maxBoatOffsetX * 0.95;
+      const vy = boatY - 95 + Math.sin(timeSec * 3.5) * 10;
+      const scale = 0.65 + state.vortexIntensity * 0.4;
+
+      ctx2D.save();
+      ctx2D.translate(vx, vy);
+      ctx2D.scale(scale, scale);
+
+      for (let ring = 0; ring < 4; ring++) {
+        const r = 16 + ring * 15;
+        const rot = timeSec * (ring % 2 === 0 ? 5.5 : -5.5) + ring;
+        ctx2D.strokeStyle = ring % 2 === 0
+          ? `rgba(224, 242, 254, ${0.88 - ring * 0.16})`
+          : `rgba(56, 189, 248, ${0.82 - ring * 0.15})`;
+        ctx2D.lineWidth = 4.5 - ring * 0.6;
+        ctx2D.lineCap = 'round';
+        ctx2D.beginPath();
+        ctx2D.arc(0, 0, r, rot, rot + Math.PI * 1.45);
+        ctx2D.stroke();
+      }
+
+      ctx2D.restore();
+    }
+
+    function drawKayakAndPaddler2D(timeSec, metrics) {
+      const { centerX, boatY, maxBoatOffsetX } = metrics;
+      const bobY = Math.sin(timeSec * 5.2) * 3.5 + state.boatYOffset;
+      const bx = centerX + state.balancePos * maxBoatOffsetX + state.boatXOffset;
+      const by = boatY + bobY;
+      const tiltAngle = state.current === GAME_STATES.FALLING
+        ? -state.currentTiltAngle * 0.85
+        : -state.currentTiltAngle * 0.48;
+
+      ctx2D.save();
+      ctx2D.translate(bx, by + 6);
+      const absPos = Math.abs(state.balancePos);
+      const ringColor = absPos > 0.65
+        ? 'rgba(244, 63, 94, 0.55)'
+        : state.current === GAME_STATES.BALANCING
+          ? 'rgba(34, 211, 238, 0.55)'
+          : 'rgba(52, 211, 153, 0.45)';
+      ctx2D.strokeStyle = ringColor;
+      ctx2D.lineWidth = 4;
+      ctx2D.beginPath();
+      ctx2D.ellipse(0, 0, 44, 82, 0, 0, Math.PI * 2);
+      ctx2D.stroke();
+      ctx2D.restore();
+
+      ctx2D.save();
+      ctx2D.translate(bx, by);
+      ctx2D.rotate(tiltAngle);
+
+      const hullGrad = ctx2D.createLinearGradient(-34, 0, 34, 0);
+      hullGrad.addColorStop(0, '#c2410c');
+      hullGrad.addColorStop(0.35, '#f97316');
+      hullGrad.addColorStop(0.7, '#fb923c');
+      hullGrad.addColorStop(1, '#9a3412');
+
+      ctx2D.fillStyle = hullGrad;
+      ctx2D.strokeStyle = '#431407';
+      ctx2D.lineWidth = 3;
+      ctx2D.beginPath();
+      ctx2D.moveTo(0, -76);
+      ctx2D.bezierCurveTo(38, -42, 40, 38, 0, 76);
+      ctx2D.bezierCurveTo(-40, 38, -38, -42, 0, -76);
+      ctx2D.closePath();
+      ctx2D.fill();
+      ctx2D.stroke();
+
+      ctx2D.fillStyle = '#0f172a';
+      ctx2D.beginPath();
+      ctx2D.roundRect(-4.5, -58, 9, 116, 4);
+      ctx2D.fill();
+
+      ctx2D.fillStyle = '#1e293b';
+      ctx2D.beginPath();
+      ctx2D.ellipse(0, 4, 21, 34, 0, 0, Math.PI * 2);
+      ctx2D.fill();
+      ctx2D.strokeStyle = '#fed7aa';
+      ctx2D.lineWidth = 2.5;
+      ctx2D.stroke();
+
+      const swing = Math.sin(state.paddleCycle);
+      let paddleAngle = swing * 0.42;
+      let paddlePivotX = 0;
+      let paddlePivotY = -8;
+
+      if (state.pedalL && !state.pedalR) {
+        paddlePivotX = -8;
+        paddleAngle = -0.35 + swing * 0.25;
+      } else if (state.pedalR && !state.pedalL) {
+        paddlePivotX = 8;
+        paddleAngle = 0.35 + swing * 0.25;
+      }
+
+      const gripDist = 25;
+      const cosA = Math.cos(paddleAngle);
+      const sinA = Math.sin(paddleAngle);
+      const leftHandX = paddlePivotX - gripDist * cosA;
+      const leftHandY = paddlePivotY - gripDist * sinA;
+      const rightHandX = paddlePivotX + gripDist * cosA;
+      const rightHandY = paddlePivotY + gripDist * sinA;
+
+      ctx2D.save();
+      ctx2D.translate(paddlePivotX, paddlePivotY);
+      ctx2D.rotate(paddleAngle);
+
+      ctx2D.strokeStyle = '#0f172a';
+      ctx2D.lineWidth = 5.5;
+      ctx2D.lineCap = 'round';
+      ctx2D.beginPath();
+      ctx2D.moveTo(-66, 0);
+      ctx2D.lineTo(66, 0);
+      ctx2D.stroke();
+
+      for (const side of [-1, 1]) {
+        ctx2D.fillStyle = '#06b6d4';
+        ctx2D.strokeStyle = '#083344';
+        ctx2D.lineWidth = 2;
+        ctx2D.beginPath();
+        ctx2D.ellipse(side * 68, 0, 12, 6.5, 0, 0, Math.PI * 2);
+        ctx2D.fill();
+        ctx2D.stroke();
+      }
+      ctx2D.restore();
+
+      const shoulderY = 4;
+      const leftShoulderX = -17;
+      const rightShoulderX = 17;
+
+      ctx2D.strokeStyle = '#1e293b';
+      ctx2D.lineWidth = 8.5;
+      ctx2D.lineCap = 'round';
+      ctx2D.beginPath();
+      ctx2D.moveTo(leftShoulderX, shoulderY);
+      ctx2D.quadraticCurveTo(leftShoulderX - 10, (shoulderY + leftHandY) * 0.5 + 3, leftHandX, leftHandY);
+      ctx2D.moveTo(rightShoulderX, shoulderY);
+      ctx2D.quadraticCurveTo(rightShoulderX + 10, (shoulderY + rightHandY) * 0.5 + 3, rightHandX, rightHandY);
+      ctx2D.stroke();
+
+      for (const [hx, hy] of [[leftHandX, leftHandY], [rightHandX, rightHandY]]) {
+        ctx2D.fillStyle = '#f97316';
+        ctx2D.strokeStyle = '#0f172a';
+        ctx2D.lineWidth = 2;
+        ctx2D.beginPath();
+        ctx2D.arc(hx, hy, 5.2, 0, Math.PI * 2);
+        ctx2D.fill();
+        ctx2D.stroke();
+      }
+
+      ctx2D.save();
+      ctx2D.translate(0, 6);
+      ctx2D.rotate(paddleAngle * 0.35);
+
+      ctx2D.fillStyle = '#0f172a';
+      ctx2D.strokeStyle = '#e2e8f0';
+      ctx2D.lineWidth = 2.5;
+      ctx2D.beginPath();
+      ctx2D.ellipse(0, 0, 20, 14, 0, 0, Math.PI * 2);
+      ctx2D.fill();
+      ctx2D.stroke();
+
+      ctx2D.fillStyle = '#22d3ee';
+      ctx2D.beginPath();
+      ctx2D.roundRect(-5, -8, 10, 14, 4);
+      ctx2D.fill();
+
+      ctx2D.fillStyle = '#f8fafc';
+      ctx2D.strokeStyle = '#334155';
+      ctx2D.lineWidth = 2.5;
+      ctx2D.beginPath();
+      ctx2D.arc(0, -3, 13.5, 0, Math.PI * 2);
+      ctx2D.fill();
+      ctx2D.stroke();
+
+      ctx2D.fillStyle = '#0f172a';
+      ctx2D.beginPath();
+      ctx2D.roundRect(-10, -10, 20, 6, 3);
+      ctx2D.fill();
+
+      ctx2D.restore();
+      ctx2D.restore();
+
+      if (state.current !== GAME_STATES.FALLING && state.current !== GAME_STATES.FINISH_CROSSING) {
+        drawTiltArcGauge2D(bx, by - 96, state.balancePos);
+      }
+    }
+
+    function drawParticles2D() {
+      for (const p of particles2D) {
+        const ratio = Math.max(0, p.life / p.maxLife);
+        ctx2D.save();
+        ctx2D.globalAlpha = ratio * 0.88;
+        ctx2D.fillStyle = p.color;
+        ctx2D.beginPath();
+        ctx2D.arc(p.x, p.y, p.radius * (p.type === 'foam' ? 1.25 - ratio * 0.35 : ratio + 0.25), 0, Math.PI * 2);
+        ctx2D.fill();
+        ctx2D.restore();
+      }
+    }
+
+    function drawTiltArcGauge2D(x, y, normPos) {
+      const clampedPos = Math.max(-1, Math.min(1, normPos));
+      const arcRadius = 56;
+      const startAngle = -Math.PI * 0.82;
+      const endAngle = -Math.PI * 0.18;
+      const halfSpan = (endAngle - startAngle) / 2;
+
+      ctx2D.save();
+      ctx2D.translate(x, y);
+
+      ctx2D.strokeStyle = 'rgba(15, 23, 42, 0.82)';
+      ctx2D.lineWidth = 11;
+      ctx2D.lineCap = 'round';
+      ctx2D.beginPath();
+      ctx2D.arc(0, 36, arcRadius, startAngle, endAngle);
+      ctx2D.stroke();
+
+      ctx2D.strokeStyle = 'rgba(244, 63, 94, 0.72)';
+      ctx2D.lineWidth = 5.5;
+      ctx2D.beginPath();
+      ctx2D.arc(0, 36, arcRadius, startAngle, endAngle);
+      ctx2D.stroke();
+
+      ctx2D.strokeStyle = '#10b981';
+      ctx2D.lineWidth = 6.5;
+      ctx2D.beginPath();
+      ctx2D.arc(0, 36, arcRadius, -Math.PI * 0.5 - halfSpan * 0.32, -Math.PI * 0.5 + halfSpan * 0.32);
+      ctx2D.stroke();
+
+      const pointerAngle = -Math.PI * 0.5 + clampedPos * halfSpan;
+      const px = Math.cos(pointerAngle) * arcRadius;
+      const py = 36 + Math.sin(pointerAngle) * arcRadius;
+
+      const isDanger = Math.abs(clampedPos) > 0.65;
+      ctx2D.fillStyle = isDanger ? '#f43f5e' : Math.abs(clampedPos) > 0.32 ? '#fbbf24' : '#10b981';
+      ctx2D.beginPath();
+      ctx2D.arc(px, py, isDanger ? 8.5 : 7.5, 0, Math.PI * 2);
+      ctx2D.fill();
+      ctx2D.strokeStyle = '#ffffff';
+      ctx2D.lineWidth = 2.5;
+      ctx2D.stroke();
+
+      ctx2D.restore();
+    }
+
+    function render2DScene(timeSec) {
+      const W = window.innerWidth;
+      const H = window.innerHeight;
+      const metrics = getRiverMetrics(W, H);
+
+      ctx2D.save();
+      if (state.shakeTimer > 0) {
+        const sx = (Math.random() - 0.5) * state.shakeTimer * 18;
+        const sy = (Math.random() - 0.5) * state.shakeTimer * 18;
+        ctx2D.translate(sx, sy);
+      }
+
+      drawRiverAndScenery2D(W, H, timeSec, metrics);
+      drawVortex2D(timeSec, metrics);
+      drawParticles2D();
+      drawKayakAndPaddler2D(timeSec, metrics);
+
+      ctx2D.restore();
+    }
+
+    function resizeViewports() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const dpr = window.devicePixelRatio || 1;
+      canvas2D.width = w * dpr;
+      canvas2D.height = h * dpr;
+      ctx2D.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resizeViewports);
+
+    function gameLoop(timestamp) {
+      if (!lastTimestamp) lastTimestamp = timestamp;
+      const dt = Math.min(0.1, (timestamp - lastTimestamp) / 1000);
+      lastTimestamp = timestamp;
+
+      updateGame(dt);
+      render2DScene(timestamp / 1000);
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    window.onload = function () {
+      resizeViewports();
+      updatePedalVisuals();
+      updateMainTimerUI();
+      updateCompletedCountUI();
+      requestAnimationFrame(gameLoop);
+    };
+  </script>
+</body>
+</html>
